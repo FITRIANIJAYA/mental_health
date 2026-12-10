@@ -3,78 +3,132 @@
  * FILE: backend/server.js
  * FUNGSI: Titik masuk utama (entry point) server backend Express.js.
  *
- * File ini bertugas untuk:
- * 1. Memuat pengaturan lingkungan (environment variables) dari file `.env`.
- * 2. Menyiapkan aplikasi Express beserta middleware (CORS dan parser JSON).
- * 3. Mendaftarkan seluruh rute API (auth, screening, admin, dan health check).
- * 4. Menangani error global dan rute yang tidak ditemukan (404).
- * 5. Menghubungkan database MySQL, menyinkronkan tabel, mengisi data awal,
- *    lalu menjalankan server pada port yang ditentukan.
+ * File ini siap dijalankan baik secara lokal (`npm run dev`) maupun sebagai
+ * Vercel Serverless Function (`backend/api/index.js`).
+ *
+ * Cara kerja inisialisasi database:
+ * - Secara lokal: `startServer()` menjalankan koneksi, sync, seed, dan listen.
+ * - Di Vercel (serverless): middleware `ensureDatabaseReady()` memastikan
+ *   koneksi MySQL, sync tabel, dan seed data awal otomatis dijalankan pada
+ *   request pertama (cold start) lalu di-cache untuk request berikutnya.
  * ============================================================================
  */
 
-// Import modul bawaan Node.js & library pihak ketiga
-const path = require("path"); // Untuk menyusun alamat/path file lintas sistem operasi
-const express = require("express"); // Framework utama pembuat REST API
-const cors = require("cors"); // Mengatur izin akses dari domain/port frontend (Vite)
-require("dotenv").config({ path: path.resolve(__dirname, ".env") }); // Membaca variabel dari backend/.env
+const path = require("path");
+const express = require("express");
+const cors = require("cors");
+require("dotenv").config({ path: path.resolve(__dirname, ".env") });
 
-// Import koneksi database dan seluruh model tabel agar terdaftar di Sequelize
+// Import koneksi database MySQL dan seluruh model agar terdaftar di Sequelize
 const { sequelize, ensureDatabaseExists } = require("./config/db");
 require("./models/User");
 require("./models/Question");
 require("./models/ScreeningResult");
 
-// Import kumpulan rute (endpoint) API dan fungsi pengisi data awal (seeder)
+// Import rute API dan fungsi pengisi data awal (seeder)
 const authRoutes = require("./routes/authRoutes");
 const screeningRoutes = require("./routes/screeningRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const { seedInitialData } = require("./seed");
 
-// Inisialisasi aplikasi Express dan menentukan port server (default 5000)
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
-// Konfigurasi CORS agar frontend Vite dapat mengakses API tanpa diblokir browser
-// Daftar origin yang diizinkan diambil dari CORS_ORIGIN (dipisahkan koma jika lebih dari satu)
-const allowedOrigins = (process.env.CORS_ORIGIN || "http://localhost:5173")
+// Konfigurasi CORS agar frontend lokal maupun domain Vercel dapat mengakses API
+// Isi CORS_ORIGIN di Vercel dengan URL frontend Anda (pisahkan koma jika lebih dari satu)
+const rawCors = process.env.CORS_ORIGIN || "http://localhost:5173";
+const allowAllOrigins = rawCors.trim() === "*";
+const allowedOrigins = rawCors
   .split(",")
-  .map((item) => item.trim())
+  .map((item) => item.trim().replace(/\/$/, ""))
   .filter(Boolean);
 
 app.use(
   cors({
-    // Mengecek apakah alamat asal permintaan (origin) termasuk yang diizinkan
     origin: (origin, callback) => {
-      // `!origin` mengizinkan permintaan non-browser (seperti Postman / curl)
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin || allowAllOrigins) {
+        return callback(null, true);
+      }
+      const cleanOrigin = origin.replace(/\/$/, "");
+      // Izinkan origin yang terdaftar di CORS_ORIGIN atau domain preview *.vercel.app
+      if (
+        allowedOrigins.includes(cleanOrigin) ||
+        cleanOrigin.endsWith(".vercel.app")
+      ) {
         return callback(null, true);
       }
       return callback(new Error("Origin tidak diizinkan oleh CORS."));
     },
-    credentials: true, // Mengizinkan pengiriman cookie / header otorisasi
+    credentials: true,
   })
 );
 
-// Middleware untuk membaca data JSON dan form-urlencoded dari body request (maksimal 1 MB)
+// Middleware parser JSON & URL-encoded
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
-// Endpoint health check: dipakai untuk mengecek apakah server backend sedang aktif
-app.get("/api/health", (req, res) => {
-  return res.status(200).json({
-    success: true,
-    message: "API Screening Kesehatan Mental Mahasiswa aktif.",
-    timestamp: new Date().toISOString(),
-  });
+// Cache Promise inisialisasi database agar tidak dijalankan berulang-ulang di setiap request
+let dbInitPromise = null;
+
+/**
+ * Menginisialisasi koneksi database, menyinkronkan tabel, dan menjalankan seeder
+ * tepat satu kali per instance server (aman untuk lokal maupun Vercel Serverless).
+ */
+async function initDatabase() {
+  if (!dbInitPromise) {
+    dbInitPromise = (async () => {
+      await ensureDatabaseExists();
+      await sequelize.authenticate();
+      await sequelize.sync();
+      await seedInitialData();
+    })().catch((err) => {
+      // Reset cache bila gagal agar request berikutnya dapat mencoba menghubungkan ulang
+      dbInitPromise = null;
+      throw err;
+    });
+  }
+  return dbInitPromise;
+}
+
+// Middleware untuk memastikan database sudah siap sebelum memproses rute API apa pun
+async function ensureDatabaseReady(req, res, next) {
+  try {
+    await initDatabase();
+    return next();
+  } catch (error) {
+    console.error("Database initialization error:", error.message);
+    return res.status(503).json({
+      success: false,
+      message:
+        "Database MySQL belum terhubung. Periksa pengaturan DATABASE_URL atau DB_HOST/DB_USER/DB_PASSWORD pada Environment Variables.",
+    });
+  }
+}
+
+// Endpoint health check (sekaligus mengecek status koneksi database)
+app.get("/api/health", async (req, res) => {
+  try {
+    await initDatabase();
+    return res.status(200).json({
+      success: true,
+      message: "API Screening Kesehatan Mental Mahasiswa aktif & database MySQL terhubung.",
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    return res.status(503).json({
+      success: false,
+      message: `API aktif, namun database MySQL gagal terhubung: ${error.message}`,
+      timestamp: new Date().toISOString(),
+    });
+  }
 });
 
-// Registrasi seluruh rute API utama berdasarkan prefiks URL
-app.use("/api/auth", authRoutes); // Rute login, registrasi, dan profil pengguna
-app.use("/api/screening", screeningRoutes); // Rute ambil soal, kirim jawaban, dan riwayat screening
-app.use("/api/admin", adminRoutes); // Rute khusus admin (kelola soal & analitik agregat)
+// Registrasi seluruh rute API utama (didahului pengecekan kesiapan database)
+app.use("/api/auth", ensureDatabaseReady, authRoutes);
+app.use("/api/screening", ensureDatabaseReady, screeningRoutes);
+app.use("/api/admin", ensureDatabaseReady, adminRoutes);
 
-// Handler 404: dijalankan jika URL yang diminta pengguna tidak cocok dengan rute mana pun di atas
+// Handler 404 untuk endpoint yang tidak dikenal
 app.use((req, res) => {
   return res.status(404).json({
     success: false,
@@ -82,7 +136,7 @@ app.use((req, res) => {
   });
 });
 
-// Global Error Handler: menangkap semua error tak terduga agar server tidak mati mendadak
+// Global Error Handler
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   console.error("Unhandled Error:", err);
@@ -94,19 +148,11 @@ app.use((err, req, res, next) => {
 });
 
 /**
- * Fungsi utama untuk menyalakan server secara berurutan:
- * 1. Pastikan database MySQL sudah ada (buat otomatis jika belum).
- * 2. Uji koneksi Sequelize ke MySQL.
- * 3. Sinkronkan struktur tabel dari model (`users`, `questions`, `screening_results`).
- * 4. Isi data awal (21 soal DASS-21 & akun admin default) jika tabel masih kosong.
- * 5. Mulai mendengarkan request HTTP pada PORT yang ditentukan.
+ * Menjalankan server secara lokal (tidak dipanggil saat di-import oleh Vercel Serverless).
  */
 async function startServer() {
   try {
-    await ensureDatabaseExists();
-    await sequelize.authenticate();
-    await sequelize.sync();
-    await seedInitialData();
+    await initDatabase();
 
     app.listen(PORT, () => {
       console.log(`Server backend berjalan di http://localhost:${PORT}`);
@@ -116,12 +162,10 @@ async function startServer() {
     console.error(
       "Pastikan layanan MySQL aktif dan kredensial di backend/.env sudah sesuai."
     );
-    process.exit(1); // Hentikan proses dengan kode error jika gagal start
+    process.exit(1);
   }
 }
 
-// Jalankan startServer() hanya jika file ini dieksekusi langsung (misal: `node server.js`),
-// bukan saat di-import oleh file lain (misalnya untuk pengujian/testing).
 if (require.main === module) {
   startServer();
 }

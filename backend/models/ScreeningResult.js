@@ -6,11 +6,6 @@
  * Model ini menyimpan hasil setiap sesi screening DASS-21 yang dikerjakan
  * mahasiswa, termasuk skor mentah, skor x2 per subskala, kategori per subskala,
  * total skor, kategori indikasi tertinggi, serta rekomendasi tindak lanjut.
- *
- * Catatan privasi:
- * Kolom `faculty` disimpan langsung di sini agar analitik agregat Admin dapat
- * mengelompokkan data per fakultas secara anonim tanpa mengekspos identitas
- * (nama/NIM) mahasiswa.
  * ============================================================================
  */
 
@@ -37,7 +32,7 @@ const ScreeningResult = sequelize.define(
       },
       onDelete: "CASCADE", // Jika akun user dihapus, hasil screening-nya ikut terhapus
     },
-    // Fakultas mahasiswa saat mengerjakan tes (dipakai untuk statistik agregat anonim)
+    // Fakultas mahasiswa saat mengerjakan tes (dipakai untuk statistik agregat per fakultas)
     faculty: {
       type: DataTypes.STRING(100),
       allowNull: true,

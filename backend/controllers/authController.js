@@ -1,7 +1,8 @@
 /**
  * ============================================================================
  * FILE: backend/controllers/authController.js
- * FUNGSI: Logika bisnis untuk Registrasi, Login, dan Cek Profil Pengguna.
+ * FUNGSI: Logika bisnis untuk Registrasi, Login, dan Cek Profil Pengguna
+ *         menggunakan database MySQL (Sequelize).
  * ============================================================================
  */
 

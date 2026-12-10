@@ -1,13 +1,13 @@
 /**
  * ============================================================================
  * FILE: backend/middleware/authMiddleware.js
- * FUNGSI: Middleware pemeriksa identitas (Autentikasi JWT).
+ * FUNGSI: Middleware pemeriksa identitas (Autentikasi JWT) berbasis MySQL.
  *
  * Middleware ini dipasang pada rute yang mewajibkan pengguna sudah login.
  * Cara kerjanya:
  * 1. Membaca token JWT dari header `Authorization: Bearer <token>`.
  * 2. Memverifikasi keaslian dan masa berlaku token menggunakan kunci rahasia.
- * 3. Mengambil data user terbaru dari database (tanpa kolom password).
+ * 3. Mengambil data user terbaru dari database MySQL (tanpa kolom password).
  * 4. Menempelkan data user ke `req.user` agar bisa dipakai oleh controller.
  * ============================================================================
  */

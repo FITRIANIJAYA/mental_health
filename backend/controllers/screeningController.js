@@ -1,7 +1,8 @@
 /**
  * ============================================================================
  * FILE: backend/controllers/screeningController.js
- * FUNGSI: Logika bisnis untuk seluruh aktivitas screening mahasiswa.
+ * FUNGSI: Logika bisnis untuk seluruh aktivitas screening mahasiswa
+ *         menggunakan database MySQL (Sequelize).
  *
  * Mencakup:
  * 1. Mengambil daftar pertanyaan DASS-21 yang berstatus aktif.

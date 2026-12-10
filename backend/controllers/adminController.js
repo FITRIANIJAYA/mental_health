@@ -1,11 +1,13 @@
 /**
  * ============================================================================
  * FILE: backend/controllers/adminController.js
- * FUNGSI: Logika bisnis khusus Admin (Unit Kemahasiswaan / Konseling).
+ * FUNGSI: Logika bisnis khusus Admin (Unit Kemahasiswaan / Konseling)
+ *         menggunakan database MySQL (Sequelize).
  *
  * Mencakup:
- * 1. Ringkasan statistik agregat + daftar pengisi terbaru dashboard admin (`getSummary`).
- * 2. Analitik agregat + titik data Scatter Plot + daftar mahasiswa pengisi screening (`getAggregateAnalytics`).
+ * 1. Ringkasan statistik agregat + 5 pengisi terbaru (`getSummary`).
+ * 2. Analitik agregat + titik data Scatter Plot + daftar nama mahasiswa
+ *    yang telah mengisi screening (`getAggregateAnalytics`).
  * 3. Pengelolaan bank soal kuesioner / CRUD (`getQuestions`, `createQuestion`,
  *    `updateQuestion`, `deleteQuestion`).
  * ============================================================================
