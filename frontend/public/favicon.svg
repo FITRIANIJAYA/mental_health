@@ -1,0 +1,26 @@
+<svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="mcFavGrad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f766e" />
+      <stop offset="55%" stop-color="#0d9488" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="13" fill="url(#mcFavGrad)" />
+  <path
+    d="M24 37.2C23.55 37.2 23.12 37.04 22.78 36.74C16.24 31.02 11.5 26.55 11.5 20.6C11.5 16.05 15.02 12.6 19.35 12.6C21.52 12.6 23.18 13.52 24 14.78C24.82 13.52 26.48 12.6 28.65 12.6C32.98 12.6 36.5 16.05 36.5 20.6C36.5 26.55 31.76 31.02 25.22 36.74C24.88 37.04 24.45 37.2 24 37.2Z"
+    fill="#ffffff"
+    fill-opacity="0.18"
+    stroke="#ffffff"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M15.8 23.2H19.4L21.6 19.2L25.2 27.2L27.8 21.8L29.4 23.2H32.2"
+    stroke="#ffffff"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

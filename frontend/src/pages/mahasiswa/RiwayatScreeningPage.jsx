@@ -1,0 +1,555 @@
+/**
+ * ============================================================================
+ * FILE: frontend/src/pages/mahasiswa/RiwayatScreeningPage.jsx
+ * FUNGSI: Halaman Riwayat & Visualisasi Grafik Skor (Spider Chart) Mahasiswa.
+ *
+ * Fitur utama:
+ * 1. 4 Kartu statistik ringkas: total sesi, skor terakhir, rata-rata skor,
+ *    dan perubahan skor dibanding sesi sebelumnya.
+ * 2. Spider Chart (Radar Chart) interaktif dengan 3 mode perbandingan:
+ *    - `latest_vs_avg`  : Sesi terbaru dibanding rata-rata seluruh sesi.
+ *    - `latest_vs_prev` : Sesi terbaru dibanding sesi tepat sebelumnya.
+ *    - `all_recent`     : Membandingkan hingga 3 sesi terakhir sekaligus.
+ * 3. Tabel riwayat seluruh sesi screening beserta tombol "Lihat Detail".
+ * ============================================================================
+ */
+
+import { useState, useEffect, useMemo } from "react";
+import { Link } from "react-router-dom";
+import {
+  Chart as ChartJS,
+  RadialLinearScale,
+  PointElement,
+  LineElement,
+  Filler,
+  Tooltip,
+  Legend,
+} from "chart.js";
+import { Radar } from "react-chartjs-2";
+import screeningService from "../../services/screeningService";
+import {
+  formatIndonesianDate,
+  getCategoryBadgeClass,
+  interpretSubscale,
+} from "../../utils/calculateScore";
+import Navbar from "../../components/Navbar";
+import Footer from "../../components/Footer";
+
+// Registrasi modul Chart.js yang dipakai oleh grafik Radar (Spider Chart)
+ChartJS.register(
+  RadialLinearScale,
+  PointElement,
+  LineElement,
+  Filler,
+  Tooltip,
+  Legend
+);
+
+const RADAR_LABELS = ["Depresi", "Kecemasan", "Stres"];
+
+const RiwayatScreeningPage = () => {
+  const [history, setHistory] = useState([]); // Daftar riwayat diurutkan kronologis (lama -> baru)
+  const [compareMode, setCompareMode] = useState("latest_vs_avg"); // Mode perbandingan grafik
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  // Mengambil seluruh riwayat screening milik mahasiswa yang sedang login
+  useEffect(() => {
+    const fetchHistory = async () => {
+      try {
+        const rawData = await screeningService.getHistory();
+
+        if (Array.isArray(rawData)) {
+          // Urutkan dari yang terlama ke terbaru agar mudah menghitung perbandingan sesi
+          const sorted = [...rawData].sort(
+            (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
+          );
+          setHistory(sorted);
+        }
+      } catch (error) {
+        console.error("Gagal memuat riwayat screening:", error);
+        setErrorMsg(
+          "Gagal memuat grafik skor screening. Silakan coba beberapa saat lagi."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchHistory();
+  }, []);
+
+  // Konfigurasi Spider Chart (Radar Chart) per Kategori DASS-21 (Depresi, Kecemasan, Stres)
+  const spiderChartData = useMemo(() => {
+    if (history.length === 0) {
+      return { labels: RADAR_LABELS, datasets: [] };
+    }
+
+    const extractScores = (item) => [
+      Number(item?.subScores?.Depresi ?? 0),
+      Number(item?.subScores?.Kecemasan ?? 0),
+      Number(item?.subScores?.Stres ?? 0),
+    ];
+
+    const latest = history[history.length - 1];
+    const latestDate = latest?.createdAt
+      ? formatIndonesianDate(latest.createdAt)
+      : "Terbaru";
+
+    if (compareMode === "all_recent") {
+      const recent = history.slice(-3).reverse();
+      const palette = [
+        { border: "rgb(13, 148, 136)", bg: "rgba(13, 148, 136, 0.22)" },
+        { border: "rgb(14, 165, 233)", bg: "rgba(14, 165, 233, 0.14)" },
+        { border: "rgb(245, 158, 11)", bg: "rgba(245, 158, 11, 0.10)" },
+      ];
+
+      return {
+        labels: RADAR_LABELS,
+        datasets: recent.map((item, idx) => ({
+          label: item.createdAt
+            ? `Sesi ${formatIndonesianDate(item.createdAt)}`
+            : `Sesi #${history.length - idx}`,
+          data: extractScores(item),
+          borderColor: palette[idx % palette.length].border,
+          backgroundColor: palette[idx % palette.length].bg,
+          pointBackgroundColor: palette[idx % palette.length].border,
+          pointBorderColor: "#ffffff",
+          pointBorderWidth: 2,
+          pointRadius: 4,
+          borderWidth: idx === 0 ? 2.5 : 1.75,
+        })),
+      };
+    }
+
+    const datasets = [
+      {
+        label: `Sesi Terbaru (${latestDate})`,
+        data: extractScores(latest),
+        borderColor: "rgb(13, 148, 136)",
+        backgroundColor: "rgba(13, 148, 136, 0.25)",
+        pointBackgroundColor: "rgb(13, 148, 136)",
+        pointBorderColor: "#ffffff",
+        pointBorderWidth: 2,
+        pointRadius: 5,
+        borderWidth: 2.5,
+      },
+    ];
+
+    if (compareMode === "latest_vs_prev" && history.length >= 2) {
+      const prev = history[history.length - 2];
+      const prevDate = prev?.createdAt
+        ? formatIndonesianDate(prev.createdAt)
+        : "Sebelumnya";
+      datasets.push({
+        label: `Sesi Sebelumnya (${prevDate})`,
+        data: extractScores(prev),
+        borderColor: "rgb(245, 158, 11)",
+        backgroundColor: "rgba(245, 158, 11, 0.14)",
+        pointBackgroundColor: "rgb(245, 158, 11)",
+        pointBorderColor: "#ffffff",
+        pointBorderWidth: 2,
+        pointRadius: 4,
+        borderWidth: 2,
+        borderDash: [5, 5],
+      });
+    } else if (history.length >= 2) {
+      const avgScores = RADAR_LABELS.map((aspect) => {
+        const sum = history.reduce(
+          (acc, item) => acc + Number(item?.subScores?.[aspect] ?? 0),
+          0
+        );
+        return Number((sum / history.length).toFixed(1));
+      });
+      datasets.push({
+        label: `Rata-Rata (${history.length} Sesi)`,
+        data: avgScores,
+        borderColor: "rgb(14, 165, 233)",
+        backgroundColor: "rgba(14, 165, 233, 0.14)",
+        pointBackgroundColor: "rgb(14, 165, 233)",
+        pointBorderColor: "#ffffff",
+        pointBorderWidth: 2,
+        pointRadius: 4,
+        borderWidth: 2,
+        borderDash: [5, 5],
+      });
+    }
+
+    return {
+      labels: RADAR_LABELS,
+      datasets,
+    };
+  }, [history, compareMode]);
+
+  const spiderChartOptions = useMemo(
+    () => ({
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: {
+            padding: 16,
+            color: "#334155",
+            font: { size: 12, weight: "600" },
+          },
+        },
+        tooltip: {
+          backgroundColor: "#0f172a",
+          titleColor: "#f8fafc",
+          bodyColor: "#e2e8f0",
+          padding: 12,
+          cornerRadius: 8,
+          callbacks: {
+            label: (ctx) => {
+              const aspect = RADAR_LABELS[ctx.dataIndex];
+              const score = ctx.raw;
+              const level = interpretSubscale(aspect, score).label;
+              return `${ctx.dataset.label}: ${score} (${level})`;
+            },
+          },
+        },
+      },
+      scales: {
+        r: {
+          min: 0,
+          max: 42,
+          ticks: {
+            stepSize: 7,
+            color: "#64748b",
+            backdropColor: "transparent",
+            font: { size: 10 },
+          },
+          grid: { color: "#e2e8f0" },
+          angleLines: { color: "#cbd5e1" },
+          pointLabels: {
+            color: "#0f172a",
+            font: { size: 13, weight: "700" },
+          },
+        },
+      },
+    }),
+    []
+  );
+
+  // Statistik ringkas riwayat screening mahasiswa
+  const stats = useMemo(() => {
+    if (history.length === 0) {
+      return {
+        count: 0,
+        latestScore: "-",
+        averageScore: "-",
+        trendLabel: "Belum Ada Data",
+        trendStyle: "text-slate-400",
+        latestItem: null,
+      };
+    }
+
+    const total = history.reduce((acc, item) => acc + (item.totalScore ?? 0), 0);
+    const latest = history[history.length - 1];
+    let trendLabel = "Sesi Pertama";
+    let trendStyle = "text-sky-600";
+
+    if (history.length >= 2) {
+      const prev = history[history.length - 2];
+      const diff = (latest.totalScore ?? 0) - (prev.totalScore ?? 0);
+      if (diff < 0) {
+        trendLabel = `Menurun (${diff} poin)`;
+        trendStyle = "text-emerald-600";
+      } else if (diff > 0) {
+        trendLabel = `Meningkat (+${diff} poin)`;
+        trendStyle = "text-amber-600";
+      } else {
+        trendLabel = "Stabil (0 poin)";
+        trendStyle = "text-teal-600";
+      }
+    }
+
+    return {
+      count: history.length,
+      latestScore: latest.totalScore ?? 0,
+      averageScore: (total / history.length).toFixed(1),
+      trendLabel,
+      trendStyle,
+      latestItem: latest,
+    };
+  }, [history]);
+
+  // Membalik urutan riwayat (terbaru di atas) khusus untuk ditampilkan di tabel riwayat
+  const reversedHistory = useMemo(() => [...history].reverse(), [history]);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50">
+      <Navbar />
+
+      <main className="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
+        {/* Header & Tombol Kembali ke Dashboard Mahasiswa */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
+          <div>
+            <span className="inline-block text-xs font-semibold uppercase tracking-wider text-sky-600 mb-1">
+              Riwayat &amp; Grafik Skor Screening
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-800">
+              Grafik Skor Screening (Spider Chart)
+            </h1>
+            <p className="text-sm text-slate-500 mt-1">
+              Visualisasi profil skor per kategori DASS-21 (Depresi, Kecemasan,
+              Stres) serta riwayat hasil screening Anda.
+            </p>
+          </div>
+
+          <Link
+            to="/mahasiswa/dashboard"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 shadow-2xs transition self-start sm:self-auto"
+          >
+            <span>&larr;</span>
+            <span>Kembali ke Dashboard</span>
+          </Link>
+        </div>
+
+        {/* Kartu Ringkasan Skor */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+            <p className="text-xs font-medium text-slate-500 mb-1">
+              Total Sesi Screening
+            </p>
+            <p className="text-2xl font-bold text-slate-800">
+              {loading ? "-" : stats.count}
+            </p>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+            <p className="text-xs font-medium text-slate-500 mb-1">
+              Total Skor Terakhir
+            </p>
+            <p className="text-2xl font-bold text-teal-600">
+              {loading ? "-" : stats.latestScore}
+            </p>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+            <p className="text-xs font-medium text-slate-500 mb-1">
+              Rata-Rata Total Skor
+            </p>
+            <p className="text-2xl font-bold text-sky-600">
+              {loading ? "-" : stats.averageScore}
+            </p>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+            <p className="text-xs font-medium text-slate-500 mb-1">
+              Perubahan vs Sesi Sebelumnya
+            </p>
+            <p className={`text-lg font-bold ${stats.trendStyle}`}>
+              {loading ? "-" : stats.trendLabel}
+            </p>
+          </div>
+        </div>
+
+        {/* Bagian Spider Chart per Kategori */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-xs mb-8">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+            <div>
+              <h2 className="text-lg font-bold text-slate-800">
+                Spider Chart Skor per Kategori (DASS-21)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Area grafik yang lebih kecil mendekati pusat (0) menunjukkan
+                tingkat keluhan yang lebih rendah pada Depresi, Kecemasan, dan
+                Stres.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {history.length >= 2 && (
+                <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setCompareMode("latest_vs_avg")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      compareMode === "latest_vs_avg"
+                        ? "bg-white text-teal-700 shadow-2xs"
+                        : "text-slate-600 hover:text-slate-800"
+                    }`}
+                  >
+                    Terbaru vs Rata-Rata
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCompareMode("latest_vs_prev")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      compareMode === "latest_vs_prev"
+                        ? "bg-white text-teal-700 shadow-2xs"
+                        : "text-slate-600 hover:text-slate-800"
+                    }`}
+                  >
+                    Terbaru vs Sebelumnya
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCompareMode("all_recent")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      compareMode === "all_recent"
+                        ? "bg-white text-teal-700 shadow-2xs"
+                        : "text-slate-600 hover:text-slate-800"
+                    }`}
+                  >
+                    3 Sesi Terakhir
+                  </button>
+                </div>
+              )}
+
+              <Link
+                to="/mahasiswa/screening"
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition"
+              >
+                + Ambil Test Baru
+              </Link>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="h-80 flex items-center justify-center text-sm text-slate-400">
+              Memuat spider chart skor screening...
+            </div>
+          ) : errorMsg ? (
+            <div className="h-80 flex items-center justify-center p-4 text-center text-sm text-rose-600 bg-rose-50 rounded-xl border border-rose-200">
+              {errorMsg}
+            </div>
+          ) : history.length === 0 ? (
+            <div className="h-80 flex flex-col items-center justify-center text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 p-6">
+              <p className="text-sm font-medium text-slate-600 mb-2">
+                Belum ada data skor untuk ditampilkan pada Spider Chart.
+              </p>
+              <p className="text-xs text-slate-400 mb-4">
+                Selesaikan minimal satu kali test screening agar grafik skor
+                muncul.
+              </p>
+              <Link
+                to="/mahasiswa/screening"
+                className="px-5 py-2.5 rounded-xl text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 transition"
+              >
+                Mulai Test Screening
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-center">
+              <div className="lg:col-span-2 h-80 sm:h-96 w-full">
+                <Radar data={spiderChartData} options={spiderChartOptions} />
+              </div>
+
+              {/* Ringkasan Subskala Sesi Terbaru */}
+              {stats.latestItem?.subScores && (
+                <div className="space-y-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Skor Kategori Terbaru
+                  </p>
+                  {RADAR_LABELS.map((aspect) => {
+                    const score = stats.latestItem.subScores?.[aspect] ?? 0;
+                    const cat =
+                      stats.latestItem.subCategories?.[aspect] ||
+                      interpretSubscale(aspect, score).label;
+                    return (
+                      <div
+                        key={aspect}
+                        className="p-4 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between"
+                      >
+                        <div>
+                          <p className="text-xs font-semibold text-slate-500">
+                            {aspect}
+                          </p>
+                          <p className="text-2xl font-extrabold text-slate-800">
+                            {score}
+                            <span className="text-xs font-normal text-slate-400">
+                              {" "}
+                              / 42
+                            </span>
+                          </p>
+                        </div>
+                        <span
+                          className={`px-3 py-1 rounded-full text-xs font-bold border ${getCategoryBadgeClass(
+                            cat
+                          )}`}
+                        >
+                          {cat}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Tabel Riwayat Screening */}
+        {!loading && reversedHistory.length > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+            <h2 className="text-base font-bold text-slate-800 mb-4">
+              Riwayat Hasil Screening
+            </h2>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
+                    <th className="py-3 px-4">Tanggal</th>
+                    <th className="py-3 px-4">Depresi</th>
+                    <th className="py-3 px-4">Kecemasan</th>
+                    <th className="py-3 px-4">Stres</th>
+                    <th className="py-3 px-4">Kategori</th>
+                    <th className="py-3 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                  {reversedHistory.map((item, idx) => (
+                    <tr
+                      key={item._id || item.id || idx}
+                      className="hover:bg-slate-50/80"
+                    >
+                      <td className="py-3.5 px-4">
+                        {item.createdAt
+                          ? formatIndonesianDate(item.createdAt)
+                          : `Sesi ${reversedHistory.length - idx}`}
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-slate-800">
+                        {item.subScores?.Depresi ?? "-"}
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-slate-800">
+                        {item.subScores?.Kecemasan ?? "-"}
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-slate-800">
+                        {item.subScores?.Stres ?? "-"}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold border ${getCategoryBadgeClass(
+                            item.category
+                          )}`}
+                        >
+                          {item.category || "Tercatat"}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <Link
+                          to="/mahasiswa/hasil"
+                          state={{ result: item }}
+                          className="text-xs font-semibold text-teal-600 hover:underline"
+                        >
+                          Lihat Detail
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <Footer />
+    </div>
+  );
+};
+
+export default RiwayatScreeningPage;
