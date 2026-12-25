@@ -18,10 +18,10 @@ const router = express.Router();
 // GET /api/public/faculties — daftar fakultas aktif untuk form registrasi & dropdown filter
 router.get("/faculties", async (req, res) => {
   try {
-    // Ambil hanya fakultas yang berstatus aktif, urut berdasarkan ID
+    // Ambil hanya fakultas yang berstatus aktif, urut abjad A–Z berdasarkan nama lengkap
     const faculties = await Faculty.findAll({
       where: { isActive: true },
-      order: [["id", "ASC"]],
+      order: [["name", "ASC"]],
       attributes: ["id", "code", "name"],
     });
     return res.status(200).json({

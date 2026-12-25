@@ -32,25 +32,38 @@ require("./models/ScreeningResult");
 require("./models/ScreeningAnswer");
 require("./models/AuditLog");
 
-// 16 Fakultas resmi Universitas Hasanuddin
+// 16 Fakultas resmi Universitas Hasanuddin (nama lengkap tidak disingkat, urut abjad A–Z)
 const DEFAULT_FACULTIES = [
-  { code: "MIPA", name: "FMIPA" },
-  { code: "Teknik", name: "Fakultas Teknik" },
-  { code: "Kedokteran", name: "Fakultas Kedokteran" },
-  { code: "Ekonomi dan Bisnis", name: "Fakultas Ekonomi & Bisnis" },
+  { code: "Ekonomi dan Bisnis", name: "Fakultas Ekonomi dan Bisnis" },
+  { code: "Farmasi", name: "Fakultas Farmasi" },
   { code: "Hukum", name: "Fakultas Hukum" },
-  { code: "ISIP", name: "FISIP" },
   { code: "Ilmu Budaya", name: "Fakultas Ilmu Budaya" },
+  { code: "IKP", name: "Fakultas Ilmu Kelautan dan Perikanan" },
+  { code: "ISIP", name: "Fakultas Ilmu Sosial dan Ilmu Politik" },
+  { code: "Kedokteran", name: "Fakultas Kedokteran" },
+  { code: "Kedokteran Gigi", name: "Fakultas Kedokteran Gigi" },
+  { code: "Kehutanan", name: "Fakultas Kehutanan" },
+  { code: "Keperawatan", name: "Fakultas Keperawatan" },
+  { code: "Kesehatan Masyarakat", name: "Fakultas Kesehatan Masyarakat" },
+  { code: "MIPA", name: "Fakultas Matematika dan Ilmu Pengetahuan Alam" },
   { code: "Pertanian", name: "Fakultas Pertanian" },
   { code: "Peternakan", name: "Fakultas Peternakan" },
-  { code: "IKP", name: "FIKP" },
-  { code: "Kehutanan", name: "Fakultas Kehutanan" },
-  { code: "Farmasi", name: "Fakultas Farmasi" },
-  { code: "Kesehatan Masyarakat", name: "FKM" },
-  { code: "Kedokteran Gigi", name: "FKG" },
-  { code: "Keperawatan", name: "Fakultas Keperawatan" },
+  { code: "Teknik", name: "Fakultas Teknik" },
   { code: "Vokasi", name: "Fakultas Vokasi" },
 ];
+
+// Pemetaan nama singkatan lama ke nama lengkap resmi agar database eksisting ikut diperbarui otomatis
+const LEGACY_ABBREVIATED_FACULTY_NAMES = {
+  MIPA: { legacy: "FMIPA", full: "Fakultas Matematika dan Ilmu Pengetahuan Alam" },
+  ISIP: { legacy: "FISIP", full: "Fakultas Ilmu Sosial dan Ilmu Politik" },
+  IKP: { legacy: "FIKP", full: "Fakultas Ilmu Kelautan dan Perikanan" },
+  "Kesehatan Masyarakat": { legacy: "FKM", full: "Fakultas Kesehatan Masyarakat" },
+  "Kedokteran Gigi": { legacy: "FKG", full: "Fakultas Kedokteran Gigi" },
+  "Ekonomi dan Bisnis": {
+    legacy: "Fakultas Ekonomi & Bisnis",
+    full: "Fakultas Ekonomi dan Bisnis",
+  },
+};
 
 // 4 Pilihan Jawaban Standar Skala Likert DASS-21 (0 s.d. 3)
 const DEFAULT_SCREENING_OPTIONS = [
@@ -186,6 +199,14 @@ async function seedInitialData() {
       DEFAULT_FACULTIES.map((f) => ({ ...f, isActive: true }))
     );
     console.log("Seeder: 16 master data fakultas Unhas berhasil ditambahkan.");
+  } else {
+    // Perbarui nama fakultas lama yang masih disingkat (FMIPA, FISIP, FIKP, FKM, FKG, dll.)
+    for (const [code, mapping] of Object.entries(LEGACY_ABBREVIATED_FACULTY_NAMES)) {
+      await Faculty.update(
+        { name: mapping.full },
+        { where: { code, name: mapping.legacy } }
+      );
+    }
   }
 
   // 2. Pilihan Jawaban & Skor Skala Likert DASS-21

@@ -8,23 +8,23 @@
 
 const jwt = require("jsonwebtoken");
 
-// Daftar fakultas resmi yang diizinkan saat registrasi mahasiswa
+// Daftar kode fakultas resmi yang diizinkan saat registrasi mahasiswa (urut abjad sesuai nama fakultas)
 const VALID_FACULTIES = [
-  "MIPA",
-  "Teknik",
-  "Kedokteran",
   "Ekonomi dan Bisnis",
+  "Farmasi",
   "Hukum",
-  "ISIP",
   "Ilmu Budaya",
+  "IKP",
+  "ISIP",
+  "Kedokteran",
+  "Kedokteran Gigi",
+  "Kehutanan",
+  "Keperawatan",
+  "Kesehatan Masyarakat",
+  "MIPA",
   "Pertanian",
   "Peternakan",
-  "IKP",
-  "Kehutanan",
-  "Farmasi",
-  "Kesehatan Masyarakat",
-  "Kedokteran Gigi",
-  "Keperawatan",
+  "Teknik",
   "Vokasi",
 ];
 

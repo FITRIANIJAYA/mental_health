@@ -1328,7 +1328,7 @@ async function deleteRecommendation(req, res) {
  */
 async function getFaculties(req, res) {
   try {
-    const rows = await Faculty.findAll({ order: [["id", "ASC"]] });
+    const rows = await Faculty.findAll({ order: [["name", "ASC"]] });
     return res.status(200).json({ success: true, data: rows });
   } catch (error) {
     console.error("Error getFaculties:", error);

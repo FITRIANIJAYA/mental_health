@@ -23,23 +23,23 @@ import Footer from "../../components/Footer";
 import BrandLogo from "../../components/BrandLogo";
 import AuthShell from "../../components/AuthShell";
 
-// Daftar fakultas cadangan jika API daftar fakultas sedang tidak dapat diakses
+// Daftar fakultas cadangan jika API daftar fakultas sedang tidak dapat diakses (nama lengkap, urut A–Z)
 const FALLBACK_FACULTIES = [
-  { code: "MIPA", name: "FMIPA" },
-  { code: "Teknik", name: "Fakultas Teknik" },
-  { code: "Kedokteran", name: "Fakultas Kedokteran" },
-  { code: "Ekonomi dan Bisnis", name: "Fakultas Ekonomi & Bisnis" },
+  { code: "Ekonomi dan Bisnis", name: "Fakultas Ekonomi dan Bisnis" },
+  { code: "Farmasi", name: "Fakultas Farmasi" },
   { code: "Hukum", name: "Fakultas Hukum" },
-  { code: "ISIP", name: "FISIP" },
   { code: "Ilmu Budaya", name: "Fakultas Ilmu Budaya" },
+  { code: "IKP", name: "Fakultas Ilmu Kelautan dan Perikanan" },
+  { code: "ISIP", name: "Fakultas Ilmu Sosial dan Ilmu Politik" },
+  { code: "Kedokteran", name: "Fakultas Kedokteran" },
+  { code: "Kedokteran Gigi", name: "Fakultas Kedokteran Gigi" },
+  { code: "Kehutanan", name: "Fakultas Kehutanan" },
+  { code: "Keperawatan", name: "Fakultas Keperawatan" },
+  { code: "Kesehatan Masyarakat", name: "Fakultas Kesehatan Masyarakat" },
+  { code: "MIPA", name: "Fakultas Matematika dan Ilmu Pengetahuan Alam" },
   { code: "Pertanian", name: "Fakultas Pertanian" },
   { code: "Peternakan", name: "Fakultas Peternakan" },
-  { code: "IKP", name: "FIKP" },
-  { code: "Kehutanan", name: "Fakultas Kehutanan" },
-  { code: "Farmasi", name: "Fakultas Farmasi" },
-  { code: "Kesehatan Masyarakat", name: "FKM" },
-  { code: "Kedokteran Gigi", name: "FKG" },
-  { code: "Keperawatan", name: "Fakultas Keperawatan" },
+  { code: "Teknik", name: "Fakultas Teknik" },
   { code: "Vokasi", name: "Fakultas Vokasi" },
 ];
 
