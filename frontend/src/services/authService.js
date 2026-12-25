@@ -5,14 +5,14 @@
  *
  * Menangani:
  * - Login, Registrasi, ambil profil aktif (`getCurrentUser`), Ubah Kata Sandi,
- *   dan Logout (mencabut sesi di server sebelum menghapus sesi lokal).
- * - Fallback lokal hanya dimuat secara dinamis di mode development (`DEV`) agar
- *   data demo tidak pernah ikut ter-bundle ke build produksi.
+ *   Perbarui Profil, ambil daftar fakultas publik, dan Logout (mencabut sesi
+ *   di server sebelum menghapus sesi lokal di `localStorage`).
  * ============================================================================
  */
 
 import api from "./api";
 
+// Kunci penyimpanan token JWT dan profil pengguna di localStorage browser
 const TOKEN_KEY = "token";
 const USER_KEY = "user";
 
@@ -80,6 +80,9 @@ const authService = {
     };
   },
 
+  /**
+   * Memperbarui data profil pengguna aktif (nama, fakultas/unit, dan WhatsApp).
+   */
   async updateProfile({ name, faculty, whatsapp }) {
     const response = await api.put("/auth/profile", {
       name,
@@ -96,6 +99,9 @@ const authService = {
     };
   },
 
+  /**
+   * Mengambil daftar fakultas aktif dari endpoint publik (untuk form registrasi & edit profil).
+   */
   async getPublicFaculties() {
     const response = await api.get("/public/faculties");
     return response.data?.data || [];
@@ -117,15 +123,18 @@ const authService = {
     localStorage.removeItem(USER_KEY);
   },
 
+  // Menghapus token dan data profil yang tersimpan di localStorage browser
   clearLocalSession() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
   },
 
+  // Mengambil token JWT yang sedang tersimpan di localStorage
   getToken() {
     return localStorage.getItem(TOKEN_KEY);
   },
 
+  // Membaca dan mem-parsing objek profil pengguna dari localStorage secara aman
   getStoredUser() {
     try {
       const raw = localStorage.getItem(USER_KEY);

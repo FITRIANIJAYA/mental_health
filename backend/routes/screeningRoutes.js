@@ -13,8 +13,10 @@ const roleMiddleware = require("../middleware/roleMiddleware");
 
 const router = express.Router();
 
+// Terapkan autentikasi JWT & batasi akses hanya untuk peran "mahasiswa"
 router.use(authMiddleware, roleMiddleware(["mahasiswa"]));
 
+// Alur screening mahasiswa: muat konfigurasi & soal -> kirim jawaban -> lihat/kelola riwayat pribadi
 router.get("/config", screeningController.getScreeningConfig); // Pilihan skor & norma DASS-21 dari DB
 router.get("/questions", screeningController.getActiveQuestions); // Soal aktif DASS-21
 router.post("/submit", screeningController.submitScreening); // Kirim jawaban & hitung skor

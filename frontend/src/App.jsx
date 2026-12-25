@@ -65,6 +65,7 @@ const KelolaFakultasPage = lazy(() =>
 );
 const AuditLogsPage = lazy(() => import("./pages/admin/AuditLogsPage"));
 
+// Komponen indikator loading sementara saat halaman lazy-loaded sedang diunduh
 const PageLoader = () => (
   <div className="min-h-screen flex items-center justify-center bg-slate-50">
     <div className="flex flex-col items-center gap-3">
@@ -74,6 +75,7 @@ const PageLoader = () => (
   </div>
 );
 
+// Komponen akar aplikasi yang membungkus ErrorBoundary, AuthProvider, dan seluruh rute
 function App() {
   return (
     <ErrorBoundary>

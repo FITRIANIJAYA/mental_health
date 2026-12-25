@@ -6,8 +6,9 @@
  *
  * Menu yang ditampilkan otomatis menyesuaikan status & peran pengguna:
  * - Guest (belum login): Beranda, Masuk, Registrasi.
- * - Mahasiswa: Dashboard, Test Screening, Riwayat & Grafik Skor, Logout.
- * - Admin: Dashboard Admin, Analitik Agregat, Kelola Pertanyaan, Logout.
+ * - Mahasiswa: Dashboard, Test Screening, Riwayat & Grafik Skor, Edit Profil, Ubah Sandi, Logout.
+ * - Unit Kemahasiswaan: Dashboard Kemahasiswaan, Analitik, Mahasiswa, DASS-21, Logout.
+ * - Admin Sistem: Dashboard Admin, Pengguna, Fakultas, Logout.
  * ============================================================================
  */
 
@@ -24,8 +25,8 @@ const Navbar = () => {
   const location = useLocation(); // Untuk mendeteksi URL halaman yang sedang aktif
   const navigate = useNavigate(); // Untuk mengarahkan halaman secara programatis
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false); // State buka/tutup menu HP
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false); // State modal ubah kata sandi
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false); // State modal edit profil
 
   // Fungsi Logout sesuai alur flowchart -> akhiri sesi di server & kembali ke Halaman Guest ("/")
   const handleLogout = async () => {

@@ -6,9 +6,8 @@
  * Cara kerja:
  * - Mahasiswa bisa masuk menggunakan Email atau NIM + kata sandi.
  * - Admin masuk menggunakan Email admin + kata sandi.
- * - Setelah berhasil login, sistem otomatis mengarahkan pengguna ke:
- *   `/admin/dashboard` (jika role === "admin") atau
- *   `/mahasiswa/dashboard` (jika role === "mahasiswa").
+ * - Setelah berhasil login, sistem otomatis mengarahkan pengguna ke dashboard
+ *   sesuai rolenya (`admin`, `unit_kemahasiswaan`, atau `mahasiswa`).
  * ============================================================================
  */
 
@@ -59,15 +58,18 @@ const LoginPage = () => {
     setErrorMsg("");
     setInfoMsg("");
 
+    // Validasi sederhana agar kolom tidak kosong sebelum dikirim ke server
     if (!formData.identifier.trim() || !formData.password.trim()) {
       setErrorMsg("Email/NIM dan kata sandi wajib diisi.");
       return;
     }
 
+    // Panggil fungsi login dari AuthContext (mengirim request ke API login)
     setIsSubmitting(true);
     const result = await login(formData);
     setIsSubmitting(false);
 
+    // Jika login berhasil, arahkan ke dashboard sesuai role; jika gagal, tampilkan pesan error
     if (result.success) {
       navigate(getDashboardPathByRole(result.user?.role), { replace: true });
     } else {

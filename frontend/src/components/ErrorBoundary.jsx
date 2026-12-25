@@ -11,17 +11,21 @@ import { Component } from "react";
 class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
+    // State penanda apakah ada komponen anak yang mengalami error saat render
     this.state = { hasError: false };
   }
 
+  // Lifecycle React: memperbarui state agar render berikutnya menampilkan UI pemulihan
   static getDerivedStateFromError() {
     return { hasError: true };
   }
 
+  // Lifecycle React: mencatat detail error ke konsol untuk keperluan debugging
   componentDidCatch(error, errorInfo) {
     console.error("ErrorBoundary caught an error:", error, errorInfo);
   }
 
+  // Handler tombol pemulihan untuk memuat ulang halaman browser
   handleReload = () => {
     window.location.reload();
   };

@@ -19,8 +19,10 @@ import { DASS21_OPTIONS } from "../../utils/calculateScore";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 
+// Kunci penyimpanan sementara (draft) di sessionStorage agar jawaban tidak hilang saat refresh
 const DRAFT_STORAGE_KEY = "mentalcare_screening_draft_v1";
 
+// Membaca draf jawaban kuesioner dari sessionStorage jika sebelumnya sempat mengisi
 function loadDraft() {
   try {
     const raw = sessionStorage.getItem(DRAFT_STORAGE_KEY);
@@ -39,7 +41,8 @@ const TestScreeningPage = () => {
   const navigate = useNavigate();
   const initialDraft = loadDraft();
 
-  // State tahapan alur: 'intro' -> 'quiz' -> 'calculating' -> pindah ke '/mahasiswa/hasil/:id'
+  // Kelompok state tahapan kuesioner, daftar soal/opsi, jawaban mahasiswa, dan status loading/error
+  // Alur step: 'intro' -> 'quiz' -> 'calculating' -> pindah ke '/mahasiswa/hasil/:id'
   const [step, setStep] = useState("intro");
   const [questions, setQuestions] = useState([]); // Daftar pertanyaan aktif dari server
   const [scaleOptions, setScaleOptions] = useState(DASS21_OPTIONS); // Pilihan skor dinamis dari `screening_options`
@@ -47,14 +50,15 @@ const TestScreeningPage = () => {
   const [currentIndex, setCurrentIndex] = useState(
     Number(initialDraft?.currentIndex) || 0
   ); // Indeks soal yang sedang dibuka
-  const [loadingQuestions, setLoadingQuestions] = useState(true);
-  const [errorMsg, setErrorMsg] = useState("");
-  const isSubmittingRef = useRef(false);
+  const [loadingQuestions, setLoadingQuestions] = useState(true); // Status loading saat memuat soal
+  const [errorMsg, setErrorMsg] = useState(""); // Pesan error validasi atau kegagalan API
+  const isSubmittingRef = useRef(false); // Pengaman agar pengiriman kuesioner tidak terjadi 2x
 
-  // Ambil daftar pertanyaan aktif & pilihan skala skor langsung dari MySQL
+  // Ambil daftar pertanyaan aktif & pilihan skala skor langsung dari MySQL secara paralel
   useEffect(() => {
     const fetchQuestions = async () => {
       try {
+        // Panggil API soal aktif dan konfigurasi skala opsi secara bersamaan
         const [data, configData] = await Promise.all([
           screeningService.getQuestions(),
           screeningService.getConfig().catch(() => null),
@@ -98,6 +102,7 @@ const TestScreeningPage = () => {
   const progressPercent =
     totalQuestions > 0 ? Math.round((answeredCount / totalQuestions) * 100) : 0;
 
+  // Ringkasan jumlah soal per aspek (misal: "7 butir Depresi, 7 butir Kecemasan, 7 butir Stres")
   const aspectCountsText = (() => {
     if (questions.length === 0) return "";
     const counts = questions.reduce((acc, q) => {
@@ -110,6 +115,7 @@ const TestScreeningPage = () => {
       .join(", ");
   })();
 
+  // Teks rentang nilai skala jawaban (misal: "0 sampai 3") untuk ditampilkan di petunjuk
   const scaleScoreRange = (() => {
     const vals = scaleOptions
       .map((o) => Number(o.value ?? o.score))
@@ -171,12 +177,15 @@ const TestScreeningPage = () => {
     setStep("calculating");
 
     try {
+      // Susun payload jawaban dalam format array [{ questionId, score }] sesuai ekspektasi backend
       const formattedAnswers = questions.map((q) => ({
         questionId: q._id || q.id,
         score: answers[q._id || q.id],
       }));
 
+      // Kirim jawaban ke server untuk dihitung skor DASS-21 dan disimpan ke database
       const resultData = await screeningService.submitScreening(formattedAnswers);
+      // Hapus draf sementara karena kuesioner sudah berhasil dikirim
       sessionStorage.removeItem(DRAFT_STORAGE_KEY);
 
       const resultId = resultData?._id || resultData?.id;
@@ -277,6 +286,7 @@ const TestScreeningPage = () => {
               </div>
             )}
 
+            {/* Info draf tersimpan jika mahasiswa sempat menjawab sebagian soal sebelumnya */}
             {answeredCount > 0 && totalQuestions > 0 && (
               <div className="mb-5 p-3.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span>

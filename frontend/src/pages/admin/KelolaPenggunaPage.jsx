@@ -17,8 +17,10 @@ import SidebarAdmin from "../../components/SidebarAdmin";
 import ConfirmModal from "../../components/ConfirmModal";
 import PaginationBar from "../../components/PaginationBar";
 
+// Jumlah maksimal akun pengguna yang ditampilkan per halaman tabel
 const USERS_PAGE_SIZE = 12;
 
+// Nilai awal (default) untuk form tambah/edit akun pengguna
 const EMPTY_FORM = {
   role: "mahasiswa",
   nim: "",
@@ -31,7 +33,9 @@ const EMPTY_FORM = {
 };
 
 const KelolaPenggunaPage = () => {
+  // Mengambil data admin yang sedang login (untuk mencegah admin menghapus akunnya sendiri)
   const { user: currentUser } = useAuth();
+  // State daftar akun, opsi fakultas, filter peran, pencarian, paginasi, loading & notifikasi
   const [users, setUsers] = useState([]);
   const [faculties, setFaculties] = useState([]);
   const [roleFilter, setRoleFilter] = useState("ALL");
@@ -54,6 +58,7 @@ const KelolaPenggunaPage = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // Memuat ulang daftar pengguna dari server setelah proses tambah/edit berhasil
   const reloadUsers = async () => {
     try {
       const rows = await adminService.getUsers();
@@ -65,6 +70,7 @@ const KelolaPenggunaPage = () => {
     }
   };
 
+  // Mengambil daftar pengguna dan daftar fakultas aktif secara paralel saat halaman dimuat
   useEffect(() => {
     let isMounted = true;
     Promise.all([adminService.getUsers(), adminService.getFaculties()])
@@ -93,6 +99,7 @@ const KelolaPenggunaPage = () => {
     };
   }, []);
 
+  // Menyaring daftar pengguna berdasarkan filter peran dan kata kunci pencarian
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return users.filter((u) => {
@@ -108,6 +115,7 @@ const KelolaPenggunaPage = () => {
     });
   }, [users, roleFilter, searchQuery]);
 
+  // Perhitungan paginasi sisi klien untuk memotong daftar pengguna per halaman
   const totalUserPages = Math.max(
     1,
     Math.ceil(filteredUsers.length / USERS_PAGE_SIZE)
@@ -118,6 +126,7 @@ const KelolaPenggunaPage = () => {
     return filteredUsers.slice(start, start + USERS_PAGE_SIZE);
   }, [filteredUsers, safeUserPage]);
 
+  // Membuka modal dalam mode Tambah Pengguna baru dengan form awal
   const openAddModal = () => {
     setErrorMsg("");
     setSuccessMsg("");
@@ -129,6 +138,7 @@ const KelolaPenggunaPage = () => {
     setFormModal({ open: true, id: null });
   };
 
+  // Membuka modal dalam mode Edit dengan mengisi form sesuai data pengguna terpilih
   const openEditModal = (u) => {
     setErrorMsg("");
     setSuccessMsg("");
@@ -146,6 +156,7 @@ const KelolaPenggunaPage = () => {
     setFormModal({ open: true, id: u.id });
   };
 
+  // Mengirim data pengguna baru (create) atau perubahan akun/reset sandi (update) ke API
   const handleSaveUser = async (e) => {
     e.preventDefault();
     setErrorMsg("");
@@ -195,6 +206,7 @@ const KelolaPenggunaPage = () => {
     }
   };
 
+  // Menghapus akun pengguna terpilih melalui API setelah konfirmasi di ConfirmModal
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setIsDeleting(true);
@@ -220,6 +232,7 @@ const KelolaPenggunaPage = () => {
       <SidebarAdmin />
 
       <main className="flex-1 p-6 lg:p-10 max-w-7xl w-full mx-auto">
+        {/* Header Halaman & Tombol Tambah Pengguna */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
           <div>
             <span className="inline-block text-xs font-semibold uppercase tracking-wider text-teal-600 mb-1">
@@ -250,6 +263,7 @@ const KelolaPenggunaPage = () => {
           </div>
         </div>
 
+        {/* Notifikasi Berhasil dan Error */}
         {successMsg && (
           <div className="mb-5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm flex justify-between items-center">
             <span>{successMsg}</span>
@@ -275,6 +289,7 @@ const KelolaPenggunaPage = () => {
           </div>
         )}
 
+        {/* Tabel Daftar Akun Pengguna, Pencarian, Filter Peran & Paginasi */}
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <h2 className="text-base font-bold text-slate-800">

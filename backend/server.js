@@ -127,9 +127,18 @@ app.use("/api", apiLimiter);
 app.use(express.json({ limit: "256kb" }));
 app.use(express.urlencoded({ extended: true, limit: "256kb" }));
 
-// Cache Promise inisialisasi database agar tidak dijalankan berulang-ulang di setiap request
+// Cache Promise inisialisasi database agar proses koneksi + sinkronisasi + seeder
+// hanya dijalankan sekali per instance server (pola singleton untuk serverless)
 let dbInitPromise = null;
 
+/**
+ * Memeriksa apakah index tertentu sudah ada pada tabel MySQL; jika belum ada,
+ * index akan dibuat secara idempoten tanpa menimbulkan error duplikasi.
+ *
+ * @param {string} tableName - Nama tabel MySQL
+ * @param {string} indexName - Nama index yang akan dicek/dibuat
+ * @param {string[]} columns - Daftar nama kolom pembentuk index
+ */
 async function ensureIndexIfMissing(tableName, indexName, columns) {
   const [rows] = await sequelize.query(
     `SHOW INDEX FROM \`${tableName}\` WHERE Key_name = ?;`,
@@ -143,6 +152,13 @@ async function ensureIndexIfMissing(tableName, indexName, columns) {
   }
 }
 
+/**
+ * Mengambil himpunan (Set) seluruh nama tabel yang sudah ada di database saat ini
+ * dalam huruf kecil untuk memudahkan pengecekan keberadaan tabel secara konsisten.
+ *
+ * @param {import("sequelize").QueryInterface} queryInterface
+ * @returns {Promise<Set<string>>}
+ */
 async function getExistingTableNames(queryInterface) {
   const tables = await queryInterface.showAllTables();
   return new Set(
@@ -352,7 +368,8 @@ app.use((err, req, res, next) => {
 });
 
 /**
- * Menjalankan server secara lokal (tidak dipanggil saat di-import oleh Vercel Serverless).
+ * Menjalankan server Express secara lokal pada `PORT` yang dikonfigurasi
+ * (tidak dipanggil saat file ini di-import sebagai handler oleh Vercel Serverless).
  */
 async function startServer() {
   try {
@@ -370,8 +387,11 @@ async function startServer() {
   }
 }
 
+// Jalankan `startServer()` hanya ketika dijalankan langsung (`node server.js`),
+// bukan saat di-import oleh `backend/api/index.js` (Vercel) atau skrip test.
 if (require.main === module) {
   startServer();
 }
 
+// Ekspor objek Express `app` agar dapat dibungkus sebagai Vercel Serverless Function
 module.exports = app;

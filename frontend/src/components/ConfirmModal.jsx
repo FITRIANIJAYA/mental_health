@@ -8,6 +8,7 @@
 
 import { useEffect } from "react";
 
+// Props utama: `isOpen`, `title`, `message`, `variant` ("danger"|"primary"), `loading`, `onConfirm`, `onCancel`
 const ConfirmModal = ({
   isOpen,
   title = "Konfirmasi Tindakan",
@@ -19,6 +20,7 @@ const ConfirmModal = ({
   onConfirm,
   onCancel,
 }) => {
+  // Memungkinkan pengguna menutup modal dengan tombol Escape (kecuali saat proses berlangsung)
   useEffect(() => {
     if (!isOpen) return undefined;
     const handleKeyDown = (e) => {

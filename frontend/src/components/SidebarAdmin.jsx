@@ -4,12 +4,12 @@
  * FUNGSI: Menu navigasi samping (sidebar) khusus untuk seluruh halaman Panel Admin.
  *
  * Fitur:
- * - Menampilkan 3 menu utama pengelola: Dashboard Admin, Grafik Analitik Agregat,
- *   dan Kelola Pertanyaan.
+ * - Menampilkan 4 menu utama Admin Sistem: Dashboard Admin, Kelola Pengguna,
+ *   Master Fakultas, dan Log Aktivitas.
  * - Responsif: pada layar HP/tablet tampil sebagai drawer yang bisa dibuka-tutup
  *   melalui tombol hamburger, sedangkan pada layar besar (desktop) menempel tetap
  *   di sisi kiri layar.
- * - Menampilkan info profil admin aktif beserta tombol Logout di bagian bawah.
+ * - Menampilkan info profil admin aktif beserta tombol Edit Profil, Ubah Sandi, dan Logout.
  * ============================================================================
  */
 
@@ -25,8 +25,8 @@ const SidebarAdmin = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false); // State buka/tutup drawer sidebar di mobile
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false); // State modal ubah kata sandi
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false); // State modal edit profil
 
   // Logout sesuai alur flowchart -> cabut sesi di server & kembali ke Halaman Guest
   const handleLogout = async () => {
@@ -95,6 +95,7 @@ const SidebarAdmin = () => {
     },
   ];
 
+  // Menentukan apakah path menu sesuai dengan URL halaman yang sedang aktif
   const isActive = (path) => location.pathname === path;
 
   return (

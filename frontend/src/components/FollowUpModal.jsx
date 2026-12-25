@@ -11,7 +11,9 @@ import { useState } from "react";
 import kemahasiswaanService from "../services/kemahasiswaanService";
 import { FOLLOWUP_OPTIONS } from "../utils/followUpUtils";
 
+// Props: `isOpen` (tampil/tidak), `target` (data screening yang dipilih), `onSaved` (callback setelah tersimpan), `onClose`
 const FollowUpModal = ({ isOpen, target, onSaved, onClose }) => {
+  // State draft status & catatan tindak lanjut (null = pakai data awal dari `target`)
   const [status, setStatus] = useState(null);
   const [note, setNote] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -19,10 +21,12 @@ const FollowUpModal = ({ isOpen, target, onSaved, onClose }) => {
 
   if (!isOpen || !target) return null;
 
+  // Nilai aktif form: gunakan perubahan lokal jika ada, atau nilai tersimpan sebelumnya
   const currentStatus =
     status !== null ? status : target.followUpStatus || "belum_dihubungi";
   const currentNote = note !== null ? note : target.followUpNote || "";
 
+  // Reset state draft & error lalu tutup modal
   const handleClose = () => {
     setStatus(null);
     setNote(null);
@@ -30,6 +34,7 @@ const FollowUpModal = ({ isOpen, target, onSaved, onClose }) => {
     onClose();
   };
 
+  // Kirim pembaruan status & catatan tindak lanjut konseling ke API Unit Kemahasiswaan
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");

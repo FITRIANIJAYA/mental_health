@@ -16,6 +16,14 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const { getJwtSecret } = require("../config/auth");
 
+/**
+ * Middleware Express untuk memverifikasi autentikasi JWT pada setiap request
+ * yang menuju rute terlindungi. Jika valid, data pengguna ditempelkan ke `req.user`.
+ *
+ * @param {import("express").Request} req - Objek request HTTP
+ * @param {import("express").Response} res - Objek response HTTP
+ * @param {import("express").NextFunction} next - Fungsi untuk melanjutkan ke middleware/controller berikutnya
+ */
 async function authMiddleware(req, res, next) {
   try {
     // 1. Pastikan header Authorization ada dan diawali dengan "Bearer "
@@ -73,7 +81,7 @@ async function authMiddleware(req, res, next) {
       });
     }
 
-    // 6. Simpan data pengguna (tanpa tokenVersion) ke objek `req` lalu lanjutkan
+    // 6. Simpan data pengguna (tanpa field internal `tokenVersion`) ke objek `req` lalu lanjutkan
     const safeUser = user.toJSON();
     delete safeUser.tokenVersion;
     req.user = safeUser;

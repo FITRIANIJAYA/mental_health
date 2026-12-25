@@ -12,9 +12,13 @@ const { loadDassConfigFromDb, buildNormTable } = require("../utils/dass21Calcula
 
 const router = express.Router();
 
-// GET /api/public/faculties — daftar fakultas aktif untuk form registrasi & filter
+// Seluruh rute di file ini bersifat publik (tanpa authMiddleware) karena dibutuhkan
+// sebelum pengguna login, seperti saat mengisi form registrasi dan membaca info DASS-21.
+
+// GET /api/public/faculties — daftar fakultas aktif untuk form registrasi & dropdown filter
 router.get("/faculties", async (req, res) => {
   try {
+    // Ambil hanya fakultas yang berstatus aktif, urut berdasarkan ID
     const faculties = await Faculty.findAll({
       where: { isActive: true },
       order: [["id", "ASC"]],
@@ -36,10 +40,12 @@ router.get("/faculties", async (req, res) => {
 // GET /api/public/dass-info — info pilihan skor & tabel norma DASS-21 (read-only)
 router.get("/dass-info", async (req, res) => {
   try {
+    // Muat konfigurasi pilihan jawaban dan aturan cutoff terbaru dari database
     const config = await loadDassConfigFromDb();
     return res.status(200).json({
       success: true,
       data: {
+        // Petakan opsi skala Likert (0-3) agar siap dirender di halaman edukasi/informasi
         options: config.options.map((o) => ({
           id: o.id,
           value: o.score,
@@ -47,6 +53,7 @@ router.get("/dass-info", async (req, res) => {
           label: o.label,
           order: o.order,
         })),
+        // Bangun tabel norma 5 tingkat keparahan (Normal s.d. Sangat Berat)
         normTable: buildNormTable(config.cutoffs),
       },
     });

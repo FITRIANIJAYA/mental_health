@@ -41,6 +41,7 @@ import {
   getFollowUpBadgeClass,
 } from "../../utils/followUpUtils";
 
+// Jumlah maksimal baris data mahasiswa yang ditampilkan per halaman tabel
 const PARTICIPANTS_PAGE_SIZE = 10;
 
 // Registrasi modul Chart.js yang dibutuhkan untuk menggambar Scatter Plot
@@ -75,6 +76,7 @@ const SEVERITY_CONFIG = [
   },
 ];
 
+// Daftar 3 subskala DASS-21 yang masing-masing ditampilkan dalam grafik Scatter Plot terpisah
 const ASPECT_LIST = [
   {
     key: "Depresi",
@@ -205,6 +207,7 @@ function createScatterOptions(yLabel, maxY = 42) {
 }
 
 const AnalitikAgregatPage = () => {
+  // State data agregat hasil screening dari backend (distribusi kategori, fakultas, titik scatter, dan daftar pengisi)
   const [analytics, setAnalytics] = useState({
     categoryDistribution: [],
     facultyDistribution: [],
@@ -213,6 +216,7 @@ const AnalitikAgregatPage = () => {
     totalParticipants: 0,
     totalScreenings: 0,
   });
+  // State filter data (fakultas, rentang tanggal, status tindak lanjut), pencarian, paginasi, serta status loading & notifikasi
   const [selectedFaculty, setSelectedFaculty] = useState("ALL"); // Filter fakultas aktif
   const [startDate, setStartDate] = useState(""); // Filter tanggal mulai (YYYY-MM-DD)
   const [endDate, setEndDate] = useState(""); // Filter tanggal akhir (YYYY-MM-DD)
@@ -238,6 +242,7 @@ const AnalitikAgregatPage = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // Memperbarui status tindak lanjut di state lokal setelah disimpan dari FollowUpModal
   const handleFollowUpSaved = (updated) => {
     setAnalytics((prev) => ({
       ...prev,
@@ -255,6 +260,7 @@ const AnalitikAgregatPage = () => {
     setSuccessMsg("Status tindak lanjut konseling berhasil diperbarui.");
   };
 
+  // Mengambil detail lengkap beserta 21 butir jawaban screening dari API untuk ditampilkan di modal
   const handleOpenScreeningDetail = async (row) => {
     setDetailModal({ open: true, loading: true, data: null });
     try {
@@ -269,6 +275,7 @@ const AnalitikAgregatPage = () => {
     }
   };
 
+  // Menghapus satu data hasil screening lewat API lalu memuat ulang data analitik terbaru
   const handleConfirmDeleteScreening = async () => {
     if (!deleteTarget) return;
     setIsDeleting(true);
@@ -375,6 +382,7 @@ const AnalitikAgregatPage = () => {
     });
   }, [analytics.participants, searchParticipant, followUpFilter]);
 
+  // Perhitungan paginasi sisi klien untuk memotong daftar mahasiswa per halaman
   const totalParticipantPages = Math.max(
     1,
     Math.ceil(filteredParticipants.length / PARTICIPANTS_PAGE_SIZE)
@@ -385,6 +393,7 @@ const AnalitikAgregatPage = () => {
     return filteredParticipants.slice(start, start + PARTICIPANTS_PAGE_SIZE);
   }, [filteredParticipants, safeParticipantPage]);
 
+  // Mengekspor daftar mahasiswa hasil filter saat ini ke file CSV untuk pelaporan
   const handleExportCsv = () => {
     const headers = [
       "No",
@@ -567,6 +576,7 @@ const AnalitikAgregatPage = () => {
           </div>
         </div>
 
+        {/* Notifikasi Berhasil dan Error */}
         {successMsg && (
           <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm flex justify-between items-center">
             <span>{successMsg}</span>

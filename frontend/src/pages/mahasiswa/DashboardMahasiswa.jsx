@@ -23,15 +23,19 @@ import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 
 const DashboardMahasiswa = () => {
+  // Data profil mahasiswa yang sedang login dari AuthContext
   const { user } = useAuth();
+
+  // State untuk ringkasan riwayat screening di dashboard
   const [latestResult, setLatestResult] = useState(null); // Hasil screening paling baru
   const [totalScreenings, setTotalScreenings] = useState(0); // Total sesi yang pernah diikuti
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true); // Status loading saat mengambil data dari server
 
   // Ambil riwayat screening mahasiswa saat halaman dibuka untuk menampilkan ringkasan terakhir
   useEffect(() => {
     const fetchSummary = async () => {
       try {
+        // Panggil API untuk mengambil seluruh riwayat screening milik mahasiswa ini
         const history = await screeningService.getHistory();
 
         if (Array.isArray(history) && history.length > 0) {
@@ -73,6 +77,7 @@ const DashboardMahasiswa = () => {
               </p>
             </div>
 
+            {/* Badge ringkasan jumlah sesi screening yang telah diselesaikan */}
             <div className="flex items-center gap-3 bg-white px-4 py-3 rounded-2xl shadow-sm">
               <div className="w-10 h-10 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold text-lg">
                 {loading ? "-" : totalScreenings}
@@ -210,6 +215,7 @@ const DashboardMahasiswa = () => {
             )}
           </div>
 
+          {/* Tampilkan state loading, ringkasan hasil terbaru, atau pesan jika belum pernah tes */}
           {loading ? (
             <p className="text-sm text-slate-400 py-4">Memuat data...</p>
           ) : latestResult ? (

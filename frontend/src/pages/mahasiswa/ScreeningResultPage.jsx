@@ -52,21 +52,24 @@ ChartJS.register(
 const RADAR_LABELS = ["Depresi", "Kecemasan", "Stres"];
 
 const ScreeningResultPage = () => {
+  // Ambil profil user login, state navigasi, dan parameter `:id` dari URL
   const { user } = useAuth();
   const location = useLocation();
   const { id: paramResultId } = useParams();
   const stateResult = location.state?.result || null;
+  // Cek apakah data dari `location.state` sesuai dengan `:id` pada URL
   const stateMatchesParam = Boolean(
     stateResult &&
       (!paramResultId ||
         String(stateResult._id || stateResult.id) === String(paramResultId))
   );
 
+  // State utama: detail hasil screening, tabel norma DASS-21, dan status loading
   const [result, setResult] = useState(stateMatchesParam ? stateResult : null);
   const [normTable, setNormTable] = useState(DASS21_NORM_TABLE);
   const [loading, setLoading] = useState(!stateMatchesParam);
 
-  // Muat tabel norma acuan DASS-21 terbaru dari tabel `dass_cutoffs` MySQL
+  // Muat tabel norma acuan DASS-21 terbaru dari tabel `dass_cutoffs` MySQL via API
   useEffect(() => {
     let isMounted = true;
     screeningService
@@ -98,6 +101,7 @@ const ScreeningResultPage = () => {
 
       setLoading(true);
       try {
+        // Jika ada ID di URL, ambil detail hasil spesifik dari server
         if (paramResultId) {
           const detail = await screeningService.getResultById(paramResultId);
           if (isMounted && detail) {
@@ -106,6 +110,7 @@ const ScreeningResultPage = () => {
           }
         }
 
+        // Fallback: ambil riwayat lalu tampilkan sesi yang paling baru
         const history = await screeningService.getHistory();
         if (isMounted && Array.isArray(history) && history.length > 0) {
           const sorted = [...history].sort(
@@ -149,6 +154,7 @@ const ScreeningResultPage = () => {
     };
   }, [result]);
 
+  // Menghitung batas maksimum skala Spider Chart (kelipatan 7 agar skala proporsional)
   const spiderMaxScale = useMemo(() => {
     let highest = 42;
     RADAR_LABELS.forEach((aspect) => {
@@ -160,6 +166,7 @@ const ScreeningResultPage = () => {
     return Math.ceil(highest / 7) * 7;
   }, [result]);
 
+  // Konfigurasi tampilan & tooltip Spider Chart Chart.js
   const spiderOptions = useMemo(
     () => ({
       responsive: true,
@@ -263,6 +270,7 @@ const ScreeningResultPage = () => {
       <Navbar />
 
       <main className="flex-grow max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 lg:py-12">
+        {/* Render bersyarat: loading -> belum ada data -> tampilan detail hasil screening */}
         {loading ? (
           <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-xs">
             <div className="w-10 h-10 border-4 border-teal-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />

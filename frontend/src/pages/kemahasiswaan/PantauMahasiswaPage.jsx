@@ -41,8 +41,10 @@ import SidebarKemahasiswaan from "../../components/SidebarKemahasiswaan";
 import FollowUpModal from "../../components/FollowUpModal";
 import PaginationBar from "../../components/PaginationBar";
 
+// Jumlah maksimal baris data mahasiswa yang ditampilkan per halaman tabel
 const STUDENTS_PAGE_SIZE = 10;
 
+// Registrasi modul Chart.js yang dibutuhkan untuk menggambar Spider/Radar Chart
 ChartJS.register(
   RadialLinearScale,
   PointElement,
@@ -52,10 +54,12 @@ ChartJS.register(
   Legend
 );
 
+// Label 3 sumbu aspek DASS-21 pada Radar Chart dan daftar kode level risiko tinggi
 const RADAR_LABELS = ["Depresi", "Kecemasan", "Stres"];
 const HIGH_RISK_LEVELS = new Set(["moderate", "severe", "extremely_severe"]);
 
 const PantauMahasiswaPage = () => {
+  // State daftar mahasiswa sudah tes, statistik ringkasan, opsi fakultas, filter, paginasi, & notifikasi
   const [students, setStudents] = useState([]);
   const [summary, setSummary] = useState({
     totalTestedStudents: 0,
@@ -91,6 +95,7 @@ const PantauMahasiswaPage = () => {
     data: null,
   });
 
+  // Memuat data pemantauan mahasiswa dan daftar fakultas secara paralel saat halaman dibuka
   useEffect(() => {
     let isMounted = true;
     Promise.all([
@@ -121,6 +126,7 @@ const PantauMahasiswaPage = () => {
     };
   }, []);
 
+  // Menyaring daftar mahasiswa berdasarkan fakultas, status risiko, tindak lanjut, dan kata kunci pencarian
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return students.filter((st) => {
@@ -152,6 +158,7 @@ const PantauMahasiswaPage = () => {
     });
   }, [students, facultyFilter, statusFilter, followUpFilter, searchQuery]);
 
+  // Perhitungan paginasi sisi klien untuk memotong daftar mahasiswa per halaman
   const totalStudentPages = Math.max(
     1,
     Math.ceil(filteredStudents.length / STUDENTS_PAGE_SIZE)
@@ -162,6 +169,7 @@ const PantauMahasiswaPage = () => {
     return filteredStudents.slice(start, start + STUDENTS_PAGE_SIZE);
   }, [filteredStudents, safeStudentPage]);
 
+  // Menyinkronkan status tindak lanjut terbaru ke tabel utama maupun modal riwayat setelah disimpan
   const handleFollowUpSaved = (updated) => {
     setStudents((prev) =>
       prev.map((st) =>
@@ -194,6 +202,7 @@ const PantauMahasiswaPage = () => {
     setSuccessMsg("Status tindak lanjut mahasiswa berhasil diperbarui.");
   };
 
+  // Mengekspor daftar pemantauan mahasiswa hasil filter saat ini ke file CSV
   const handleExportCsv = () => {
     const headers = [
       "No",
@@ -237,6 +246,7 @@ const PantauMahasiswaPage = () => {
     downloadCsv(`data-pemantauan-mahasiswa-${suffix}.csv`, headers, rows);
   };
 
+  // Membuka modal riwayat perkembangan dan memuat seluruh sesi screening mahasiswa terpilih dari API
   const handleOpenMonitoring = async (st) => {
     setMonitorModal({
       open: true,
@@ -265,6 +275,7 @@ const PantauMahasiswaPage = () => {
     }
   };
 
+  // Membuka modal rincian 21 jawaban per butir untuk satu sesi screening tertentu dari API
   const handleOpenAnswers = async (screeningId) => {
     setAnswersModal({ open: true, loading: true, data: null });
     try {
@@ -317,6 +328,7 @@ const PantauMahasiswaPage = () => {
     return { labels: RADAR_LABELS, datasets };
   }, [monitorModal.screenings]);
 
+  // Menghitung batas atas skala sumbu Radar Chart secara dinamis (kelipatan 7, minimal 42)
   const radarMaxScale = useMemo(() => {
     let highest = 42;
     (monitorModal.screenings || []).forEach((sr) => {
@@ -330,6 +342,7 @@ const PantauMahasiswaPage = () => {
     return Math.ceil(highest / 7) * 7;
   }, [monitorModal.screenings]);
 
+  // Konfigurasi tampilan (skala, grid, label, legenda) untuk Spider/Radar Chart
   const radarOptions = useMemo(
     () => ({
       responsive: true,
@@ -365,6 +378,7 @@ const PantauMahasiswaPage = () => {
       <SidebarKemahasiswaan />
 
       <main className="flex-1 p-6 lg:p-10 max-w-7xl w-full mx-auto">
+        {/* Header Halaman, Tombol Ekspor CSV & Kembali ke Dashboard */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
           <div>
             <span className="inline-block text-xs font-semibold uppercase tracking-wider text-teal-600 mb-1">
@@ -433,6 +447,7 @@ const PantauMahasiswaPage = () => {
           </div>
         </div>
 
+        {/* Notifikasi Berhasil dan Error */}
         {successMsg && (
           <div className="mb-5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm flex justify-between items-center">
             <span>{successMsg}</span>

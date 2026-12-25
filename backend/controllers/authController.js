@@ -20,9 +20,14 @@ const {
 } = require("../config/auth");
 const { recordAuditLog } = require("../utils/auditLogger");
 
+// Pola validasi format email dan NIM mahasiswa (4-30 karakter tanpa spasi)
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NIM_REGEX = /^[A-Za-z0-9.\-/]{4,30}$/;
 
+/**
+ * Membersihkan objek user sebelum dikirim ke client agar field sensitif
+ * seperti hash `password` dan `tokenVersion` tidak pernah terekspos di respons JSON.
+ */
 function sanitizeUser(userInstance) {
   const data =
     typeof userInstance.toJSON === "function"
@@ -35,13 +40,17 @@ function sanitizeUser(userInstance) {
 
 /**
  * POST /api/auth/register
- * Mendaftarkan akun mahasiswa baru dengan validasi fakultas dari DB & Informed Consent.
+ * Mendaftarkan akun mahasiswa baru ke database.
+ * Alur: validasi kelengkapan & format input -> cek Informed Consent ->
+ * validasi fakultas aktif di DB -> cek kekuatan sandi & duplikasi email/NIM ->
+ * hash sandi dengan bcrypt -> simpan user -> catat audit log -> kirim respons 201.
  */
 async function register(req, res) {
   try {
     const { nim, name, email, whatsapp, faculty, password, consentAccepted } =
       req.body || {};
 
+    // Normalisasi input teks untuk mencegah spasi berlebih dan perbedaan huruf besar/kecil pada email
     const cleanNim = String(nim || "").trim();
     const cleanName = String(name || "").trim();
     const cleanEmail = String(email || "").trim().toLowerCase();
@@ -56,6 +65,7 @@ async function register(req, res) {
       });
     }
 
+    // Validasi & normalisasi nomor WhatsApp (wajib diisi untuk tindak lanjut konseling)
     const waCheck = normalizeWhatsapp(whatsapp, { required: true });
     if (!waCheck.valid) {
       return res.status(400).json({
@@ -64,6 +74,7 @@ async function register(req, res) {
       });
     }
 
+    // Pastikan mahasiswa telah menyetujui Informed Consent sebelum membuat akun
     if (consentAccepted !== true) {
       return res.status(400).json({
         success: false,
@@ -116,6 +127,7 @@ async function register(req, res) {
       });
     }
 
+    // Cek apakah email atau NIM sudah dipakai akun lain sebelum melakukan hashing
     const existingUser = await User.findOne({
       where: {
         [Op.or]: [{ email: cleanEmail }, { nim: cleanNim }],
@@ -131,6 +143,7 @@ async function register(req, res) {
       });
     }
 
+    // Enkripsi kata sandi menggunakan bcrypt sebelum disimpan ke tabel `users`
     const hashedPassword = await bcrypt.hash(rawPassword, BCRYPT_ROUNDS);
 
     const createdUser = await User.create({
@@ -180,9 +193,12 @@ async function register(req, res) {
 
 /**
  * POST /api/auth/login
+ * Mengautentikasi pengguna (Mahasiswa, Unit Kemahasiswaan, atau Admin) menggunakan
+ * email atau NIM beserta kata sandi, lalu mengembalikan token JWT dan profil aman.
  */
 async function login(req, res) {
   try {
+    // Mendukung input melalui field `identifier`, `email`, atau `nim`
     const rawIdentifier =
       req.body?.identifier || req.body?.email || req.body?.nim || "";
     const password =
@@ -196,6 +212,7 @@ async function login(req, res) {
       });
     }
 
+    // Batas 72 karakter untuk kata sandi sesuai batas pemrosesan algoritma bcrypt
     if (cleanIdentifier.length > 150 || password.length > 72) {
       return res.status(401).json({
         success: false,
@@ -203,6 +220,7 @@ async function login(req, res) {
       });
     }
 
+    // Cari akun berdasarkan kecocokan email (huruf kecil) atau NIM
     const user = await User.findOne({
       where: {
         [Op.or]: [
@@ -212,6 +230,8 @@ async function login(req, res) {
       },
     });
 
+    // Gunakan DUMMY_BCRYPT_HASH jika user tidak ditemukan agar waktu respons tetap konstan
+    // (mencegah timing attack untuk menebak apakah akun terdaftar)
     const hashToCompare = user ? user.password : DUMMY_BCRYPT_HASH;
     const isMatch = await bcrypt.compare(password, hashToCompare);
 
@@ -230,6 +250,7 @@ async function login(req, res) {
       });
     }
 
+    // Terbitkan JWT yang menyertakan `tokenVersion` untuk validasi sesi di server
     const token = signUserToken(user);
 
     await recordAuditLog({
@@ -260,6 +281,8 @@ async function login(req, res) {
 
 /**
  * POST /api/auth/logout
+ * Mengakhiri sesi pengguna secara nyata di sisi server dengan menaikkan `tokenVersion`.
+ * Akibatnya, seluruh JWT lama milik pengguna akan otomatis ditolak oleh `authMiddleware`.
  */
 async function logout(req, res) {
   try {
@@ -291,6 +314,10 @@ async function logout(req, res) {
 
 /**
  * PUT /api/auth/change-password
+ * Mengubah kata sandi pengguna yang sedang login.
+ * Alur: validasi sandi lama & kekuatan sandi baru -> verifikasi hash sandi lama ->
+ * simpan hash sandi baru + naikkan `tokenVersion` (mencabut sesi perangkat lain) ->
+ * terbitkan JWT baru agar perangkat saat ini tetap login.
  */
 async function changePassword(req, res) {
   try {
@@ -331,6 +358,7 @@ async function changePassword(req, res) {
       });
     }
 
+    // Verifikasi bahwa kata sandi saat ini benar sebelum melakukan pembaruan
     const isCurrentValid = await bcrypt.compare(currentPassword, user.password);
     if (!isCurrentValid) {
       return res.status(400).json({
@@ -339,6 +367,7 @@ async function changePassword(req, res) {
       });
     }
 
+    // Simpan hash sandi baru dan naikkan `tokenVersion` agar sesi di perangkat lain gugur
     user.password = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
     user.tokenVersion = Number(user.tokenVersion ?? 0) + 1;
     await user.save();
@@ -373,7 +402,8 @@ async function changePassword(req, res) {
 
 /**
  * PUT /api/auth/profile
- * Memungkinkan pengguna (Mahasiswa / Admin) memperbarui nama & fakultas profil sendiri.
+ * Memungkinkan pengguna yang sedang login memperbarui profil sendiri (nama, WhatsApp,
+ * dan fakultas). Khusus role `mahasiswa`, fakultas wajib valid di tabel `faculties`.
  */
 async function updateProfile(req, res) {
   try {
@@ -411,6 +441,7 @@ async function updateProfile(req, res) {
 
     user.name = cleanName;
 
+    // Validasi fakultas berdasarkan peran: mahasiswa harus memilih dari master data aktif
     if (user.role === "mahasiswa") {
       if (!cleanFaculty) {
         return res.status(400).json({
@@ -465,6 +496,7 @@ async function updateProfile(req, res) {
 
 /**
  * GET /api/auth/me
+ * Mengembalikan data profil pengguna yang sedang terautentikasi (diisi oleh `authMiddleware`).
  */
 async function getMe(req, res) {
   return res.status(200).json({

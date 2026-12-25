@@ -1,8 +1,8 @@
 /**
  * ============================================================================
  * FILE: frontend/src/components/EditProfileModal.jsx
- * FUNGSI: Modal untuk mengubah profil pribadi (Nama Lengkap & Fakultas/Unit)
- *         oleh Mahasiswa maupun Admin.
+ * FUNGSI: Modal untuk mengubah profil pribadi (Nama Lengkap, Nomor WhatsApp,
+ *         dan Fakultas/Unit) oleh Mahasiswa, Unit Kemahasiswaan, maupun Admin.
  * ============================================================================
  */
 
@@ -10,16 +10,20 @@ import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import authService from "../services/authService";
 
+// Props: `isOpen` (status tampil modal), `onClose` (callback saat modal ditutup)
 const EditProfileModal = ({ isOpen, onClose }) => {
   const { user, updateProfile } = useAuth();
+  // State draft perubahan profil (null berarti masih memakai nilai bawaan dari `user`)
   const [name, setName] = useState(null);
   const [whatsapp, setWhatsapp] = useState(null);
   const [faculty, setFaculty] = useState(null);
+  // Daftar fakultas aktif untuk dropdown pilihan khusus peran mahasiswa
   const [faculties, setFaculties] = useState([]);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Ambil daftar fakultas dari endpoint publik saat modal dibuka oleh mahasiswa
   useEffect(() => {
     if (!isOpen) return undefined;
     let isMounted = true;
@@ -42,10 +46,12 @@ const EditProfileModal = ({ isOpen, onClose }) => {
 
   if (!isOpen) return null;
 
+  // Nilai aktif input: gunakan draft pengguna jika sudah diubah, atau fallback ke data `user`
   const currentName = name !== null ? name : user?.name || "";
   const currentWhatsapp = whatsapp !== null ? whatsapp : user?.whatsapp || "";
   const currentFaculty = faculty !== null ? faculty : user?.faculty || "";
 
+  // Reset state draft & pesan umpan balik saat modal ditutup
   const handleClose = () => {
     setName(null);
     setWhatsapp(null);
@@ -55,6 +61,7 @@ const EditProfileModal = ({ isOpen, onClose }) => {
     onClose();
   };
 
+  // Validasi panjang nama, format nomor WhatsApp, & fakultas lalu kirim pembaruan profil ke API
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");

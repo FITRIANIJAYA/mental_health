@@ -12,11 +12,20 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import authService from "../services/authService";
 
+// Context global untuk menyimpan & membagikan state autentikasi ke seluruh komponen
 const AuthContext = createContext(null);
 
+/**
+ * Provider autentikasi yang membungkus aplikasi.
+ * Menyediakan data `user`, `token`, status `loading`, `isAuthenticated`,
+ * serta fungsi `login`, `register`, `changePassword`, `updateProfile`, dan `logout`.
+ */
 export const AuthProvider = ({ children }) => {
+  // State data profil pengguna aktif (null jika belum login)
   const [user, setUser] = useState(null);
+  // State token JWT yang diambil awal dari localStorage
   const [token, setToken] = useState(authService.getToken());
+  // State penanda proses verifikasi sesi awal ke server sedang berjalan
   const [loading, setLoading] = useState(true);
 
   // Verifikasi sesi ke server setiap kali aplikasi dibuka atau di-refresh
@@ -60,6 +69,7 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
+  // Handler login: mengirim kredensial ke backend dan menyimpan token + data user ke state
   const login = async (credentials) => {
     try {
       const payload = await authService.login(credentials);
@@ -75,6 +85,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Handler registrasi: mendaftarkan akun mahasiswa baru melalui API backend
   const register = async (formData) => {
     try {
       const payload = await authService.register(formData);
@@ -92,6 +103,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Handler ubah kata sandi: memperbarui kata sandi sekaligus menyegarkan token sesi aktif
   const changePassword = async (passwordPayload) => {
     try {
       const payload = await authService.changePassword(passwordPayload);
@@ -114,6 +126,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Handler perbarui profil: menyimpan perubahan nama, WhatsApp, dan fakultas/unit
   const updateProfile = async (profilePayload) => {
     try {
       const payload = await authService.updateProfile(profilePayload);
@@ -133,6 +146,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Handler logout: mencabut sesi di backend lalu mengosongkan state token & user
   const logout = async () => {
     await authService.logout();
     setToken(null);
@@ -158,6 +172,7 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
+// Custom hook untuk mengakses AuthContext dari komponen mana pun
 // eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext);

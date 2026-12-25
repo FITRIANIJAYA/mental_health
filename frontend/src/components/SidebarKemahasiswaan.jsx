@@ -21,16 +21,18 @@ const SidebarKemahasiswaan = () => {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [isOpen, setIsOpen] = useState(false);
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false); // State buka/tutup drawer sidebar di mobile
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false); // State modal ubah kata sandi
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false); // State modal edit profil
 
+  // Akhiri sesi di server & arahkan pengguna kembali ke halaman beranda ("/")
   const handleLogout = async () => {
     await logout();
     setIsOpen(false);
     navigate("/", { replace: true });
   };
 
+  // Daftar menu navigasi khusus peran Unit Kemahasiswaan
   const menuItems = [
     {
       name: "Dashboard Kemahasiswaan",
@@ -104,10 +106,12 @@ const SidebarKemahasiswaan = () => {
     },
   ];
 
+  // Menentukan apakah tautan menu sedang aktif berdasarkan pathname saat ini
   const isActive = (path) => location.pathname === path;
 
   return (
     <>
+      {/* Header Mobile untuk membuka drawer sidebar */}
       <div className="lg:hidden flex items-center justify-between bg-white border-b border-slate-200 px-4 py-3 sticky top-0 z-40">
         <div className="flex items-center gap-2.5">
           <BrandLogo size="sm" />
@@ -126,6 +130,7 @@ const SidebarKemahasiswaan = () => {
         </button>
       </div>
 
+      {/* Overlay gelap saat drawer sidebar terbuka di perangkat mobile */}
       {isOpen && (
         <div
           onClick={() => setIsOpen(false)}
@@ -133,6 +138,7 @@ const SidebarKemahasiswaan = () => {
         />
       )}
 
+      {/* Kontainer Sidebar Utama (fixed drawer di mobile, sticky di desktop) */}
       <aside
         className={`fixed lg:sticky lg:top-0 lg:h-screen lg:shrink-0 inset-y-0 left-0 z-50 w-64 side-nav text-white overflow-y-auto flex flex-col justify-between transition-transform duration-200 ease-in-out ${
           isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
@@ -192,6 +198,7 @@ const SidebarKemahasiswaan = () => {
           </div>
         </div>
 
+        {/* Bagian Bawah: Info akun aktif serta tombol Edit Profil, Ubah Sandi, dan Logout */}
         <div className="p-4 pb-6 border-t border-white/10 bg-black/15">
           <div className="flex items-center gap-3 px-2 mb-3">
             <div className="w-9 h-9 shrink-0 rounded-full bg-teal-300 text-teal-950 flex items-center justify-center font-bold text-sm">

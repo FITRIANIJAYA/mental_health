@@ -23,7 +23,9 @@ import {
 } from "../../utils/followUpUtils";
 
 const DashboardKemahasiswaan = () => {
+  // Mengambil profil petugas Unit Kemahasiswaan yang sedang login dari AuthContext
   const { user } = useAuth();
+  // State ringkasan data screening (jumlah mahasiswa, sesi, soal aktif, risiko tinggi, & 5 pengisi terbaru)
   const [summary, setSummary] = useState({
     totalParticipants: 0,
     totalScreenings: 0,
@@ -33,6 +35,7 @@ const DashboardKemahasiswaan = () => {
   });
   const [loading, setLoading] = useState(true);
 
+  // Memuat ringkasan data screening Unit Kemahasiswaan dari API saat halaman dibuka
   useEffect(() => {
     let isMounted = true;
     kemahasiswaanService
@@ -66,6 +69,7 @@ const DashboardKemahasiswaan = () => {
       <SidebarKemahasiswaan />
 
       <main className="flex-1 p-6 lg:p-10 max-w-7xl w-full mx-auto">
+        {/* Banner Sambutan Unit Kemahasiswaan */}
         <div className="hero-banner rounded-3xl p-6 sm:p-9 mb-8">
           <span className="inline-block text-xs font-semibold uppercase tracking-wider text-teal-600 mb-1">
             Dashboard Unit Kemahasiswaan &amp; Konseling
@@ -333,6 +337,7 @@ const DashboardKemahasiswaan = () => {
           )}
         </div>
 
+        {/* Catatan Kerahasiaan Data Konseling & Informed Consent */}
         <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-5 flex items-start gap-3.5">
           <svg
             className="w-5 h-5 text-amber-600 shrink-0 mt-0.5"

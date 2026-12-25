@@ -4,9 +4,10 @@
  * FUNGSI: Halaman Pendaftaran (Registrasi) akun Mahasiswa baru.
  *
  * Cara kerja:
- * 1. Mengumpulkan data NIM, Fakultas, Nama Lengkap, Email, dan Kata Sandi.
- * 2. Memvalidasi kelengkapan kolom, panjang sandi minimal 6 karakter, serta
- *    kesesuaian konfirmasi kata sandi di sisi browser.
+ * 1. Mengumpulkan data NIM, Fakultas, Nama Lengkap, Email, WhatsApp, Kata Sandi,
+ *    serta persetujuan privasi (Informed Consent).
+ * 2. Memvalidasi kelengkapan kolom, format NIM & WhatsApp, kekuatan kata sandi
+ *    (8–72 karakter kombinasi huruf & angka), serta kecocokan konfirmasi sandi.
  * 3. Mengirim data ke `register()` di AuthContext (role otomatis "mahasiswa").
  * 4. Jika berhasil, menampilkan pesan sukses lalu mengalihkan ke `/login`.
  * ============================================================================
@@ -22,6 +23,7 @@ import Footer from "../../components/Footer";
 import BrandLogo from "../../components/BrandLogo";
 import AuthShell from "../../components/AuthShell";
 
+// Daftar fakultas cadangan jika API daftar fakultas sedang tidak dapat diakses
 const FALLBACK_FACULTIES = [
   { code: "MIPA", name: "FMIPA" },
   { code: "Teknik", name: "Fakultas Teknik" },
@@ -57,13 +59,14 @@ const RegisterPage = () => {
     consentAccepted: false,
   });
 
+  // State daftar fakultas, toggle lihat sandi, pesan error/sukses, dan status submit
   const [faculties, setFaculties] = useState(FALLBACK_FACULTIES);
   const [showPassword, setShowPassword] = useState(false); // Toggle tampilkan/sembunyikan sandi
   const [errorMsg, setErrorMsg] = useState(""); // Pesan kesalahan validasi / server
   const [successMsg, setSuccessMsg] = useState(""); // Pesan sukses sebelum pindah ke login
   const [isSubmitting, setIsSubmitting] = useState(false); // Status loading tombol daftar
 
-  // Muat daftar fakultas aktif secara dinamis dari tabel `faculties` MySQL
+  // Muat daftar fakultas aktif secara dinamis dari tabel `faculties` MySQL melalui API publik
   useEffect(() => {
     let isMounted = true;
     authService
@@ -86,6 +89,7 @@ const RegisterPage = () => {
     return <Navigate to={getDashboardPathByRole(user.role)} replace />;
   }
 
+  // Memperbarui nilai field `formData` saat input teks/select atau checkbox diubah
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setFormData((prev) => ({
@@ -155,6 +159,7 @@ const RegisterPage = () => {
       return;
     }
 
+    // Kirim data pendaftaran ke API melalui fungsi `register()` pada AuthContext
     setIsSubmitting(true);
     const result = await register({
       nim: formData.nim.trim(),
@@ -248,6 +253,7 @@ const RegisterPage = () => {
 
           {/* Form Registrasi */}
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Baris 1: NIM dan Pilihan Fakultas */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
@@ -291,6 +297,7 @@ const RegisterPage = () => {
               </div>
             </div>
 
+            {/* Baris 2: Nama Lengkap Mahasiswa */}
             <div>
               <label
                 htmlFor="name"
@@ -309,6 +316,7 @@ const RegisterPage = () => {
               />
             </div>
 
+            {/* Baris 3: Email Mahasiswa dan Nomor WhatsApp Aktif */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
@@ -353,6 +361,7 @@ const RegisterPage = () => {
               perlu menghubungi Anda untuk tindak lanjut konseling.
             </p>
 
+            {/* Baris 4: Kata Sandi dan Konfirmasi Sandi */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label

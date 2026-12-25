@@ -37,6 +37,7 @@ const GuestPage = () => {
         {/* Hero Section */}
         <section className="hero-banner">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24 grid lg:grid-cols-[7fr_5fr] gap-12 items-center">
+            {/* Kolom kiri: Judul utama, deskripsi singkat, dan tombol aksi */}
             <div className="text-center lg:text-left">
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.1] mb-6">
                 Screening Kesehatan Mental Mahasiswa,{" "}
@@ -106,7 +107,7 @@ const GuestPage = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Kartu 1 */}
+            {/* Kartu 1: Instrumen DASS-21 */}
             <div className="card-hover bg-white p-7 rounded-3xl border border-slate-200/70 shadow-xs">
               <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center mb-4">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -128,7 +129,7 @@ const GuestPage = () => {
               </p>
             </div>
 
-            {/* Kartu 2 */}
+            {/* Kartu 2: Visualisasi Spider Chart & Riwayat */}
             <div className="card-hover bg-white p-7 rounded-3xl border border-slate-200/70 shadow-xs">
               <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mb-4">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -150,7 +151,7 @@ const GuestPage = () => {
               </p>
             </div>
 
-            {/* Kartu 3 */}
+            {/* Kartu 3: Privasi & Pendampingan Kampus */}
             <div className="card-hover bg-white p-7 rounded-3xl border border-slate-200/70 shadow-xs">
               <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -188,6 +189,7 @@ const GuestPage = () => {
               </p>
             </div>
 
+            {/* Empat kartu langkah berurutan: Registrasi -> Isi Kuesioner -> Hasil -> Riwayat */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 text-center">
               <div className="card-hover p-6 rounded-3xl bg-slate-50 border border-slate-200/60">
                 <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-teal-500 to-teal-800 shadow-sm text-white font-bold flex items-center justify-center mx-auto mb-3">

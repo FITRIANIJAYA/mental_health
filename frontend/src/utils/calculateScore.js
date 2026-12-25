@@ -73,6 +73,7 @@ export const DASS21_NORM_TABLE = [
   { severity: "Sangat Berat", depresi: "≥ 28", kecemasan: "≥ 20", stres: "≥ 34" },
 ];
 
+// Ambang batas cadangan untuk interpretasi berbasis skor total keseluruhan
 const DEFAULT_THRESHOLDS = [
   { max: 28, label: "Normal", level: "normal", rank: 0 },
   { max: 40, label: "Ringan", level: "mild", rank: 1 },
@@ -139,6 +140,7 @@ export function interpretScore(totalScore = 0, thresholds = DEFAULT_THRESHOLDS) 
  * - category: tingkat indikasi tertinggi dari ketiga subskala
  */
 export function calculateScreeningScore(questions = [], answers = []) {
+  // Normalisasi format jawaban (array atau objek) ke peta `{ questionId: score }`
   const answerMap = {};
 
   if (Array.isArray(answers)) {
@@ -153,6 +155,7 @@ export function calculateScreeningScore(questions = [], answers = []) {
     });
   }
 
+  // Akumulasi skor mentah (tertimbang) per aspek DASS-21
   let rawTotal = 0;
   const rawSubScores = {};
   const subMaxRaw = {};
@@ -198,6 +201,7 @@ export function calculateScreeningScore(questions = [], answers = []) {
     }
   });
 
+  // Tentukan kategori keseluruhan berdasarkan tingkat keparahan tertinggi dari semua subskala
   const overall = highestMatch
     ? {
         category: highestMatch.label,

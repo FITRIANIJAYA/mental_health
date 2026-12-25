@@ -19,6 +19,10 @@ const {
 } = require("../utils/dass21Calculator");
 const { recordAuditLog } = require("../utils/auditLogger");
 
+/**
+ * Mengonversi parameter ID (dari URL) menjadi bilangan bulat positif.
+ * Mengembalikan `null` jika ID tidak valid agar mudah dicek di setiap handler.
+ */
 function parsePositiveIntId(rawId) {
   const num = Number(rawId);
   return Number.isInteger(num) && num > 0 ? num : null;
@@ -58,6 +62,8 @@ async function getScreeningConfig(req, res) {
 
 /**
  * GET /api/screening/questions
+ * Mengambil seluruh daftar pertanyaan kuesioner yang berstatus aktif (`isActive: true`),
+ * diurutkan berdasarkan nomor urut (`order`) untuk ditampilkan pada halaman tes mahasiswa.
  */
 async function getActiveQuestions(req, res) {
   try {
@@ -100,6 +106,7 @@ async function submitScreening(req, res) {
       });
     }
 
+    // Ambil daftar pertanyaan aktif dan konfigurasi DASS-21 secara paralel dari MySQL
     const [activeQuestions, dassConfig] = await Promise.all([
       Question.findAll({
         where: { isActive: true },
@@ -118,6 +125,7 @@ async function submitScreening(req, res) {
       });
     }
 
+    // Siapkan himpunan ID pertanyaan aktif dan skor pilihan yang diizinkan untuk validasi cepat
     const activeIdSet = new Set(activeQuestions.map((q) => String(q.id)));
     const allowedScores =
       dassConfig.options.length > 0
@@ -125,6 +133,7 @@ async function submitScreening(req, res) {
         : new Set([0, 1, 2, 3]);
     const allowedScoresText = [...allowedScores].sort((a, b) => a - b).join(", ");
 
+    // Validasi setiap jawaban: ID harus terdaftar, tidak duplikat, dan skor sesuai skala aktif
     const answerMap = new Map();
     for (const item of answers) {
       const qId = String(item?.questionId ?? "").trim();
@@ -144,6 +153,7 @@ async function submitScreening(req, res) {
       answerMap.set(qId, numScore);
     }
 
+    // Pastikan seluruh pertanyaan aktif sudah terjawab tanpa ada yang terlewat
     const missingQuestions = activeQuestions.filter(
       (q) => !answerMap.has(String(q.id))
     );
@@ -156,6 +166,7 @@ async function submitScreening(req, res) {
       });
     }
 
+    // Susun ulang jawaban mengikuti urutan pertanyaan aktif lalu hitung skor & kategori DASS-21
     const normalizedAnswers = activeQuestions.map((q) => ({
       questionId: q.id,
       category: q.category,
@@ -233,6 +244,8 @@ async function submitScreening(req, res) {
 
 /**
  * GET /api/screening/history
+ * Mengambil seluruh riwayat hasil screening milik mahasiswa yang sedang login,
+ * diurutkan dari sesi terbaru ke terlama.
  */
 async function getHistory(req, res) {
   try {
@@ -272,6 +285,8 @@ async function getHistory(req, res) {
 
 /**
  * GET /api/screening/history/:id
+ * Mengambil detail lengkap satu sesi screening beserta daftar jawaban per pertanyaan.
+ * Filter `userId: req.user.id` memastikan mahasiswa hanya bisa melihat datanya sendiri.
  */
 async function getResultById(req, res) {
   try {
@@ -326,6 +341,7 @@ async function getResultById(req, res) {
 /**
  * DELETE /api/screening/history/:id
  * Memungkinkan mahasiswa menghapus satu riwayat screening miliknya sendiri.
+ * Memverifikasi kepemilikan data (`userId: req.user.id`) sebelum menghapus dan mencatat audit log.
  */
 async function deleteResultById(req, res) {
   try {

@@ -24,12 +24,16 @@ const mysql2 = require("mysql2"); // Wajib di-import langsung agar ikut ter-bund
 const mysqlPromise = require("mysql2/promise");
 require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 
+// Deteksi apakah aplikasi berjalan di environment serverless Vercel
 const isVercel = Boolean(process.env.VERCEL);
+// Ambil connection string tunggal bila tersedia (umum dipakai layanan MySQL cloud)
 const DATABASE_URL = (process.env.DATABASE_URL || process.env.MYSQL_URL || "").trim();
 
 /**
  * Mem-parse konfigurasi koneksi dari DATABASE_URL (jika ada) atau dari
- * variabel terpisah DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD.
+ * variabel lingkungan terpisah: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD.
+ *
+ * @returns {{ host: string, port: number, database: string, username: string, password: string, fromUrl: boolean }}
  */
 function resolveDbConfig() {
   if (DATABASE_URL) {
@@ -37,13 +41,14 @@ function resolveDbConfig() {
     return {
       host: parsed.hostname,
       port: Number(parsed.port) || 3306,
-      database: parsed.pathname.replace(/^\//, ""),
+      database: parsed.pathname.replace(/^\//, ""), // Hapus tanda '/' di awal nama database
       username: decodeURIComponent(parsed.username || ""),
       password: decodeURIComponent(parsed.password || ""),
       fromUrl: true,
     };
   }
 
+  // Fallback ke konfigurasi standar lokal (XAMPP/Laragon) bila DATABASE_URL tidak diset
   return {
     host: (process.env.DB_HOST || "localhost").trim(),
     port: Number(process.env.DB_PORT) || 3306,
@@ -55,6 +60,7 @@ function resolveDbConfig() {
 }
 
 const dbConfig = resolveDbConfig();
+// Cek apakah host mengarah ke komputer lokal (bukan server MySQL cloud)
 const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(
   dbConfig.host.toLowerCase()
 );
@@ -99,6 +105,7 @@ async function ensureDatabaseExists() {
     });
 
     await connection.query(
+      // Gunakan utf8mb4 agar mendukung karakter Unicode penuh (termasuk simbol/emoji)
       `CREATE DATABASE IF NOT EXISTS \`${dbConfig.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
     );
   } catch (error) {
@@ -113,7 +120,7 @@ async function ensureDatabaseExists() {
   }
 }
 
-// Instance utama Sequelize (dengan `dialectModule: mysql2` untuk kompatibilitas Vercel)
+// Instance utama Sequelize ORM yang dipakai oleh seluruh model di folder `backend/models/`
 const sequelize = new Sequelize(
   dbConfig.database,
   dbConfig.username,
@@ -122,18 +129,18 @@ const sequelize = new Sequelize(
     host: dbConfig.host,
     port: dbConfig.port,
     dialect: "mysql",
-    dialectModule: mysql2,
-    logging: false,
-    timezone: "+08:00",
+    dialectModule: mysql2, // Eksplisit menyertakan driver mysql2 untuk kompatibilitas bundler Vercel
+    logging: false, // Matikan log SQL mentah di terminal agar output tetap bersih
+    timezone: "+08:00", // Zona waktu WITA (Makassar / Universitas Hasanuddin)
     dialectOptions: {
       ...(sslOptions ? { ssl: sslOptions } : {}),
-      connectTimeout: 20000,
+      connectTimeout: 20000, // Batas tunggu koneksi awal 20 detik
     },
     pool: {
       max: isVercel ? 3 : 10, // Batasi koneksi pool di Vercel agar tidak melebihi kuota MySQL Cloud
       min: 0,
-      acquire: 30000,
-      idle: isVercel ? 5000 : 10000,
+      acquire: 30000, // Maksimal waktu tunggu mengambil koneksi dari pool (30 detik)
+      idle: isVercel ? 5000 : 10000, // Tutup koneksi menganggur lebih cepat pada mode serverless
     },
   }
 );

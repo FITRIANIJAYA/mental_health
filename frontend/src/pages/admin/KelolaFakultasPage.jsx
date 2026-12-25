@@ -14,12 +14,14 @@ import SidebarAdmin from "../../components/SidebarAdmin";
 import ConfirmModal from "../../components/ConfirmModal";
 
 const KelolaFakultasPage = () => {
+  // State daftar fakultas, pencarian, status loading, dan pesan notifikasi
   const [faculties, setFaculties] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  // State modal tambah/edit fakultas beserta isi form dan status penyimpanan
   const [formModal, setFormModal] = useState({ open: false, id: null });
   const [formData, setFormData] = useState({
     code: "",
@@ -28,9 +30,11 @@ const KelolaFakultasPage = () => {
   });
   const [isSaving, setIsSaving] = useState(false);
 
+  // State modal konfirmasi hapus fakultas
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // Memuat ulang daftar fakultas dari server setelah operasi tambah/edit
   const reloadFaculties = async () => {
     try {
       const rows = await adminService.getFaculties();
@@ -42,6 +46,7 @@ const KelolaFakultasPage = () => {
     }
   };
 
+  // Mengambil master data fakultas dari API saat halaman pertama kali dimuat
   useEffect(() => {
     let isMounted = true;
     adminService
@@ -67,6 +72,7 @@ const KelolaFakultasPage = () => {
     };
   }, []);
 
+  // Menyaring daftar fakultas berdasarkan kata kunci kode atau nama fakultas
   const filteredFaculties = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return faculties;
@@ -77,6 +83,7 @@ const KelolaFakultasPage = () => {
     );
   }, [faculties, searchQuery]);
 
+  // Membuka modal dalam mode Tambah Fakultas baru dengan form kosong
   const openAddModal = () => {
     setErrorMsg("");
     setSuccessMsg("");
@@ -84,6 +91,7 @@ const KelolaFakultasPage = () => {
     setFormModal({ open: true, id: null });
   };
 
+  // Membuka modal dalam mode Edit dengan mengisi form dari data fakultas terpilih
   const openEditModal = (fac) => {
     setErrorMsg("");
     setSuccessMsg("");
@@ -95,6 +103,7 @@ const KelolaFakultasPage = () => {
     setFormModal({ open: true, id: fac.id });
   };
 
+  // Mengubah status Aktif/Nonaktif fakultas secara cepat langsung dari tabel
   const handleToggleActive = async (fac) => {
     setErrorMsg("");
     setSuccessMsg("");
@@ -116,6 +125,7 @@ const KelolaFakultasPage = () => {
     }
   };
 
+  // Menyimpan data fakultas baru (create) atau perubahan (update) ke API backend
   const handleSave = async (e) => {
     e.preventDefault();
     setErrorMsg("");
@@ -145,6 +155,7 @@ const KelolaFakultasPage = () => {
     }
   };
 
+  // Menghapus fakultas terpilih melalui API setelah dikonfirmasi di ConfirmModal
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setIsDeleting(true);
@@ -170,6 +181,7 @@ const KelolaFakultasPage = () => {
       <SidebarAdmin />
 
       <main className="flex-1 p-6 lg:p-10 max-w-7xl w-full mx-auto">
+        {/* Header Halaman & Tombol Aksi Tambah Fakultas */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
           <div>
             <span className="inline-block text-xs font-semibold uppercase tracking-wider text-sky-600 mb-1">
@@ -200,6 +212,7 @@ const KelolaFakultasPage = () => {
           </div>
         </div>
 
+        {/* Notifikasi Berhasil dan Error */}
         {successMsg && (
           <div className="mb-5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm flex justify-between items-center">
             <span>{successMsg}</span>
@@ -225,6 +238,7 @@ const KelolaFakultasPage = () => {
           </div>
         )}
 
+        {/* Tabel Master Data Fakultas & Kotak Pencarian */}
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-base font-bold text-slate-800">
@@ -392,6 +406,7 @@ const KelolaFakultasPage = () => {
         </div>
       )}
 
+      {/* MODAL KONFIRMASI HAPUS FAKULTAS */}
       <ConfirmModal
         isOpen={!!deleteTarget}
         title="Hapus Master Fakultas?"

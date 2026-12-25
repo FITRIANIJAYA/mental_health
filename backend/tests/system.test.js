@@ -27,12 +27,14 @@ const {
 } = require("../seed");
 const roleMiddleware = require("../middleware/roleMiddleware");
 
+// Susun data simulasi 21 butir soal DASS-21 lengkap dengan ID berurutan (1 s.d. 21) dan bobot 1
 const SAMPLE_QUESTIONS = DASS21_SEED_QUESTIONS.map((q, idx) => ({
   id: idx + 1,
   ...q,
   weight: 1,
 }));
 
+// Pengujian 1: Kebijakan kekuatan kata sandi (kosong, spasi, <8 karakter, tanpa angka/huruf, >72 karakter, valid)
 test("validatePasswordStrength menolak sandi lemah dan menerima sandi kuat", () => {
   assert.equal(validatePasswordStrength("").valid, false);
   assert.equal(validatePasswordStrength("        ").valid, false);
@@ -43,6 +45,7 @@ test("validatePasswordStrength menolak sandi lemah dan menerima sandi kuat", () 
   assert.equal(validatePasswordStrength("Unhas2026").valid, true);
 });
 
+// Pengujian 2: Normalisasi & validasi nomor WhatsApp (format lokal, +62, opsional, karakter ilegal, terlalu pendek)
 test("normalizeWhatsapp menerima format lokal & internasional dan menolak input rusak", () => {
   assert.deepEqual(normalizeWhatsapp("0812-3456-7890", { required: true }), {
     valid: true,
@@ -58,6 +61,7 @@ test("normalizeWhatsapp menerima format lokal & internasional dan menolak input 
   assert.equal(normalizeWhatsapp("12345", { required: true }).valid, false);
 });
 
+// Pengujian 3: Skor minimum DASS-21 (semua 21 butir dijawab 0 -> seluruh subskala 0, kategori Normal)
 test("calculateDass21 menghitung skor Normal (semua jawaban 0)", () => {
   const answers = SAMPLE_QUESTIONS.map((q) => ({ questionId: q.id, score: 0 }));
   const res = calculateDass21(SAMPLE_QUESTIONS, answers, {
@@ -74,6 +78,7 @@ test("calculateDass21 menghitung skor Normal (semua jawaban 0)", () => {
   assert.deepEqual(res.subScores, { Stres: 0, Kecemasan: 0, Depresi: 0 });
 });
 
+// Pengujian 4: Skor maksimum DASS-21 (semua 21 butir dijawab 3 -> raw 63, x2 = 126, tiap subskala 42, Sangat Berat)
 test("calculateDass21 menghitung skor Sangat Berat (semua jawaban 3 -> 42 per subskala, total 126)", () => {
   const answers = SAMPLE_QUESTIONS.map((q) => ({ questionId: q.id, score: 3 }));
   const res = calculateDass21(SAMPLE_QUESTIONS, answers, {
@@ -90,6 +95,7 @@ test("calculateDass21 menghitung skor Sangat Berat (semua jawaban 3 -> 42 per su
   assert.deepEqual(res.subScores, { Stres: 42, Kecemasan: 42, Depresi: 42 });
 });
 
+// Pengujian 5: Prinsip worst-case severity (jika hanya 1 subskala Sangat Berat, status akhir ikut Sangat Berat)
 test("calculateDass21 memilih tingkat keparahan tertinggi antar subskala", () => {
   // Hanya Depresi dijawab 2 semua (raw 14 -> x2 = 28 -> Sangat Berat), lainnya 0 (Normal)
   const answers = SAMPLE_QUESTIONS.map((q) => ({
@@ -112,6 +118,7 @@ test("calculateDass21 memilih tingkat keparahan tertinggi antar subskala", () =>
   assert.equal(res.totalScore, 28);
 });
 
+// Pengujian 6: Batas skor (cutoff) resmi Lovibond & Lovibond (1995) serta struktur 5 baris tabel norma
 test("interpretSubscale dan buildNormTable mengikuti aturan cutoff resmi DASS-21", () => {
   assert.equal(interpretSubscale("Depresi", 9, DEFAULT_DASS_CUTOFFS).label, "Normal");
   assert.equal(interpretSubscale("Depresi", 10, DEFAULT_DASS_CUTOFFS).label, "Ringan");
@@ -124,6 +131,7 @@ test("interpretSubscale dan buildNormTable mengikuti aturan cutoff resmi DASS-21
   assert.equal(table[4].severity, "Sangat Berat");
 });
 
+// Pengujian 7: Middleware RBAC menggunakan objek mock req/res/next untuk memastikan isolasi antar peran
 test("roleMiddleware menyamarkan akses tidak berwenang sebagai HTTP 404 dan mengizinkan peran sah", () => {
   const adminOnly = roleMiddleware(["admin"]);
 
@@ -206,6 +214,7 @@ test("roleMiddleware menyamarkan akses tidak berwenang sebagai HTTP 404 dan meng
   assert.equal(nextCalled, true);
 });
 
+// Tutup pool koneksi Sequelize setelah seluruh tes selesai agar proses Node.js keluar dengan bersih
 after(async () => {
   await sequelize.close();
 });

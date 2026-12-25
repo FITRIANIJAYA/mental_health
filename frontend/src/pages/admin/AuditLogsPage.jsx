@@ -13,8 +13,10 @@ import { formatIndonesianDate } from "../../utils/calculateScore";
 import SidebarAdmin from "../../components/SidebarAdmin";
 import PaginationBar from "../../components/PaginationBar";
 
+// Jumlah baris log aktivitas yang diambil per halaman dari server
 const PAGE_SIZE = 25;
 
+// Daftar kode aksi audit yang tersedia pada dropdown filter
 const ACTION_FILTERS = [
   "ALL",
   "LOGIN_SUCCESS",
@@ -48,6 +50,7 @@ const ACTION_FILTERS = [
   "KEMAHASISWAAN_DELETE_RECOMMENDATION",
 ];
 
+// Menentukan warna badge Tailwind berdasarkan jenis aksi log (gagal/hapus, admin, kemahasiswaan, sandi, atau umum)
 function getActionBadgeClass(action = "") {
   if (
     action.includes("FAILED") ||
@@ -69,6 +72,7 @@ function getActionBadgeClass(action = "") {
 }
 
 const AuditLogsPage = () => {
+  // State daftar log aktivitas, metadata paginasi server, filter aksi, modal detail, serta loading & error
   const [logs, setLogs] = useState([]);
   const [pagination, setPagination] = useState({
     page: 1,
@@ -82,6 +86,7 @@ const AuditLogsPage = () => {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
+  // Fungsi untuk memuat ulang data audit logs secara manual (dipakai tombol "Muat Ulang Log")
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     setErrorMsg("");
@@ -103,6 +108,7 @@ const AuditLogsPage = () => {
     }
   }, [actionFilter, page]);
 
+  // Mengambil data audit logs dari API setiap kali filter aksi atau nomor halaman berubah
   useEffect(() => {
     let isMounted = true;
     adminService
@@ -132,6 +138,7 @@ const AuditLogsPage = () => {
     };
   }, [actionFilter, page]);
 
+  // Mengubah filter jenis aksi dan mengembalikan paginasi ke halaman pertama
   const handleActionFilterChange = (nextAction) => {
     setActionFilter(nextAction);
     setPage(1);
@@ -142,6 +149,7 @@ const AuditLogsPage = () => {
       <SidebarAdmin />
 
       <main className="flex-1 p-6 lg:p-10 max-w-7xl w-full mx-auto">
+        {/* Header Halaman & Tombol Kembali ke Dashboard Admin */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
           <div>
             <span className="inline-block text-xs font-semibold uppercase tracking-wider text-teal-600 mb-1">
@@ -163,6 +171,7 @@ const AuditLogsPage = () => {
           </Link>
         </div>
 
+        {/* Bar Filter Jenis Aksi & Tombol Muat Ulang */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <label
@@ -194,12 +203,14 @@ const AuditLogsPage = () => {
           </button>
         </div>
 
+        {/* Notifikasi Pesan Error */}
         {errorMsg && (
           <div className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
             {errorMsg}
           </div>
         )}
 
+        {/* Tabel Daftar Log Aktivitas & Navigasi Paginasi */}
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
           {loading ? (
             <p className="py-10 text-center text-sm text-slate-400">

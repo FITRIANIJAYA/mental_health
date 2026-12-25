@@ -6,12 +6,14 @@
  * ============================================================================
  */
 
+// Daftar poin keunggulan layanan yang ditampilkan pada panel samping kiri (desktop)
 const POINTS = [
   "Instrumen baku DASS-21: Depresi, Kecemasan, dan Stres",
   "Hasil skor otomatis beserta Spider Chart",
   "Data rahasia sesuai persetujuan privasi (Informed Consent)",
 ];
 
+// Props: `title` (judul panel kiri), `subtitle` (deskripsi singkat), `children` (form login/register)
 const AuthShell = ({ title, subtitle, children }) => (
   <div className="w-full max-w-5xl grid lg:grid-cols-[5fr_6fr] bg-white rounded-3xl border border-slate-200/70 shadow-xs overflow-hidden">
     <aside className="hero-banner hidden lg:flex flex-col justify-start p-10 pt-16">

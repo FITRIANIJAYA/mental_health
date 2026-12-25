@@ -15,11 +15,13 @@ import api from "./api";
 
 const kemahasiswaanService = {
   // --- Ringkasan & Analitik Pemantauan Screening ---
+  // Mengambil statistik ringkasan screening untuk Dashboard Unit Kemahasiswaan
   async getSummary() {
     const response = await api.get("/kemahasiswaan/summary");
     return response.data?.data || response.data;
   },
 
+  // Mengambil data analitik agregat screening dengan filter fakultas dan rentang tanggal
   async getAggregateAnalytics(params = {}) {
     const queryParams = {};
     if (params.faculty && params.faculty !== "ALL") {
@@ -37,11 +39,13 @@ const kemahasiswaanService = {
     return response.data?.data || response.data;
   },
 
+  // Mengambil detail lengkap satu sesi screening beserta rincian 21 jawaban
   async getScreeningDetail(id) {
     const response = await api.get(`/kemahasiswaan/screenings/${id}`);
     return response.data?.data || null;
   },
 
+  // Memperbarui status tindak lanjut konseling dan catatan petugas pada satu hasil screening
   async updateScreeningFollowUp(id, payload) {
     const response = await api.put(
       `/kemahasiswaan/screenings/${id}/follow-up`,
@@ -50,12 +54,14 @@ const kemahasiswaanService = {
     return response.data?.data || response.data;
   },
 
+  // Menghapus satu data hasil screening mahasiswa berdasarkan ID
   async deleteScreening(id) {
     const response = await api.delete(`/kemahasiswaan/screenings/${id}`);
     return response.data?.data || response.data;
   },
 
   // --- Pemantauan Daftar & Riwayat Mahasiswa yang Sudah Tes (Read-Only) ---
+  // Mengambil daftar mahasiswa yang sudah pernah melakukan screening beserta ringkasan risikonya
   async getStudentsMonitoring() {
     const response = await api.get("/kemahasiswaan/students");
     return (
@@ -71,6 +77,7 @@ const kemahasiswaanService = {
     );
   },
 
+  // Mengambil profil dan seluruh riwayat screening milik satu mahasiswa tertentu
   async getStudentMonitoringDetail(studentId) {
     const response = await api.get(
       `/kemahasiswaan/students/${studentId}/monitoring`
@@ -79,6 +86,7 @@ const kemahasiswaanService = {
   },
 
   // --- CRUD Bank Soal (`questions`) ---
+  // Mengambil, menambah, mengubah, dan menghapus butir pertanyaan DASS-21
   async getQuestions() {
     const response = await api.get("/kemahasiswaan/questions");
     return response.data?.data || [];
@@ -97,6 +105,7 @@ const kemahasiswaanService = {
   },
 
   // --- CRUD Skala Pilihan Skor (`screening_options`) ---
+  // Mengambil, menambah, mengubah, dan menghapus opsi skala jawaban (0 s.d. 3)
   async getOptions() {
     const response = await api.get("/kemahasiswaan/options");
     return response.data?.data || [];
@@ -115,6 +124,7 @@ const kemahasiswaanService = {
   },
 
   // --- CRUD Aturan Penilaian & Kategori (`dass_cutoffs`) ---
+  // Mengambil, menambah, mengubah, dan menghapus rentang ambang batas keparahan DASS-21
   async getCutoffs() {
     const response = await api.get("/kemahasiswaan/cutoffs");
     return response.data?.data || [];
@@ -133,6 +143,7 @@ const kemahasiswaanService = {
   },
 
   // --- CRUD Teks Rekomendasi (`recommendations`) ---
+  // Mengambil, menambah, mengubah, dan menghapus pesan rekomendasi berdasarkan tingkat keparahan
   async getRecommendations() {
     const response = await api.get("/kemahasiswaan/recommendations");
     return response.data?.data || [];

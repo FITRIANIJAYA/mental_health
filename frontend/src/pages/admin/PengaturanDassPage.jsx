@@ -17,6 +17,7 @@ import { getCategoryBadgeClass } from "../../utils/calculateScore";
 import SidebarKemahasiswaan from "../../components/SidebarKemahasiswaan";
 import ConfirmModal from "../../components/ConfirmModal";
 
+// Pilihan aspek subskala dan kode tingkat keparahan standar DASS-21
 const ASPECT_OPTIONS = ["Depresi", "Kecemasan", "Stres", "Umum"];
 const LEVEL_OPTIONS = [
   { value: "normal", label: "normal (Normal)" },
@@ -27,16 +28,19 @@ const LEVEL_OPTIONS = [
 ];
 
 const PengaturanDassPage = () => {
+  // State tab aktif, status loading, dan pesan notifikasi sukses/error
   const [activeTab, setActiveTab] = useState("cutoffs");
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  // State 3 data konfigurasi DASS-21 dari database (cutoffs, rekomendasi, pilihan skor) & filter aspek
   const [cutoffs, setCutoffs] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [options, setOptions] = useState([]);
   const [aspectFilter, setAspectFilter] = useState("ALL");
 
+  // State modal dan form CRUD untuk aturan penilaian (cutoffs)
   const [cutoffModal, setCutoffModal] = useState({ open: false, id: null });
   const [cutoffForm, setCutoffForm] = useState({
     aspect: "Depresi",
@@ -48,6 +52,7 @@ const PengaturanDassPage = () => {
     multiplier: 2,
   });
 
+  // State modal dan form CRUD untuk teks rekomendasi tindak lanjut
   const [recModal, setRecModal] = useState({ open: false, id: null });
   const [recForm, setRecForm] = useState({
     level: "normal",
@@ -56,6 +61,7 @@ const PengaturanDassPage = () => {
     actionNote: "",
   });
 
+  // State modal dan form CRUD untuk skala pilihan jawaban (Likert 0-3)
   const [optionModal, setOptionModal] = useState({ open: false, id: null });
   const [optionForm, setOptionForm] = useState({
     score: 0,
@@ -64,6 +70,7 @@ const PengaturanDassPage = () => {
     isActive: true,
   });
 
+  // State modal konfirmasi hapus generik (dipakai bersama untuk cutoff, rekomendasi, dan pilihan skor)
   const [confirmState, setConfirmState] = useState({
     open: false,
     type: null,
@@ -74,6 +81,7 @@ const PengaturanDassPage = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Memuat ulang ketiga konfigurasi DASS-21 secara paralel setelah operasi simpan/edit
   const reloadAllConfig = async () => {
     try {
       const [c, r, o] = await Promise.all([
@@ -92,6 +100,7 @@ const PengaturanDassPage = () => {
     }
   };
 
+  // Mengambil data cutoffs, rekomendasi, dan pilihan skor dari API saat halaman pertama kali dibuka
   useEffect(() => {
     let isMounted = true;
     Promise.all([
@@ -123,21 +132,25 @@ const PengaturanDassPage = () => {
     };
   }, []);
 
+  // Menyaring tabel aturan penilaian berdasarkan tab filter aspek yang dipilih
   const filteredCutoffs = useMemo(() => {
     if (aspectFilter === "ALL") return cutoffs;
     return cutoffs.filter((item) => item.aspect === aspectFilter);
   }, [cutoffs, aspectFilter]);
 
+  // Menghapus pesan notifikasi sukses dan error sebelum aksi baru dijalankan
   const clearFeedback = () => {
     setErrorMsg("");
     setSuccessMsg("");
   };
 
+  // Membuka ConfirmModal dengan jenis data (cutoff/recommendation/option) dan pesan konfirmasi
   const requestDelete = ({ type, id, title, message }) => {
     clearFeedback();
     setConfirmState({ open: true, type, id, title, message });
   };
 
+  // Mengeksekusi penghapusan data ke API sesuai tipe entitas yang dikonfirmasi
   const handleConfirmDelete = async () => {
     if (!confirmState.open || !confirmState.id) return;
     setIsDeleting(true);
@@ -167,6 +180,7 @@ const PengaturanDassPage = () => {
   };
 
   // ==================== CUTOFFS CRUD ====================
+  // Membuka modal tambah aturan penilaian baru
   const openAddCutoff = () => {
     clearFeedback();
     setCutoffModal({ open: true, id: null });
@@ -181,6 +195,7 @@ const PengaturanDassPage = () => {
     });
   };
 
+  // Membuka modal edit aturan penilaian dengan data baris terpilih
   const openEditCutoff = (row) => {
     clearFeedback();
     setCutoffModal({ open: true, id: row.id });
@@ -196,6 +211,7 @@ const PengaturanDassPage = () => {
     });
   };
 
+  // Menyimpan aturan penilaian baru atau hasil perubahan ke API backend
   const handleSaveCutoff = async (e) => {
     e.preventDefault();
     clearFeedback();
@@ -228,6 +244,7 @@ const PengaturanDassPage = () => {
   };
 
   // ==================== RECOMMENDATIONS CRUD ====================
+  // Membuka modal tambah rekomendasi (otomatis memilih kode level yang belum digunakan)
   const openAddRec = () => {
     clearFeedback();
     const existingLevels = new Set(recommendations.map((r) => r.level));
@@ -242,6 +259,7 @@ const PengaturanDassPage = () => {
     setRecModal({ open: true, id: null });
   };
 
+  // Membuka modal edit teks rekomendasi yang sudah ada
   const openEditRec = (rec) => {
     clearFeedback();
     setRecForm({
@@ -253,6 +271,7 @@ const PengaturanDassPage = () => {
     setRecModal({ open: true, id: rec.id });
   };
 
+  // Menyimpan teks rekomendasi baru atau pembaruan ke API backend
   const handleSaveRec = async (e) => {
     e.preventDefault();
     clearFeedback();
@@ -281,6 +300,7 @@ const PengaturanDassPage = () => {
   };
 
   // ==================== OPTIONS CRUD ====================
+  // Membuka modal tambah pilihan skala skor baru
   const openAddOption = () => {
     clearFeedback();
     setOptionModal({ open: true, id: null });
@@ -292,6 +312,7 @@ const PengaturanDassPage = () => {
     });
   };
 
+  // Membuka modal edit pilihan skala skor terpilih
   const openEditOption = (opt) => {
     clearFeedback();
     setOptionModal({ open: true, id: opt.id });
@@ -303,6 +324,7 @@ const PengaturanDassPage = () => {
     });
   };
 
+  // Mengubah status Aktif/Nonaktif pilihan jawaban langsung dari tabel
   const handleToggleOptionActive = async (opt) => {
     clearFeedback();
     try {
@@ -321,6 +343,7 @@ const PengaturanDassPage = () => {
     }
   };
 
+  // Menyimpan pilihan skor baru atau pembaruan ke API backend
   const handleSaveOption = async (e) => {
     e.preventDefault();
     clearFeedback();
@@ -348,6 +371,7 @@ const PengaturanDassPage = () => {
     }
   };
 
+  // Daftar konfigurasi 3 tab utama pada halaman pengaturan DASS-21
   const tabs = [
     { key: "cutoffs", label: `Penilaian & Kategori (${cutoffs.length})` },
     { key: "recommendations", label: `Rekomendasi (${recommendations.length})` },
@@ -359,6 +383,7 @@ const PengaturanDassPage = () => {
       <SidebarKemahasiswaan />
 
       <main className="flex-1 p-6 lg:p-10 max-w-7xl w-full mx-auto">
+        {/* Header Halaman & Tombol Kembali */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
           <div>
             <span className="inline-block text-xs font-semibold uppercase tracking-wider text-teal-600 mb-1">
@@ -380,6 +405,7 @@ const PengaturanDassPage = () => {
           </Link>
         </div>
 
+        {/* Notifikasi Berhasil dan Error */}
         {successMsg && (
           <div className="mb-5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm flex justify-between items-center">
             <span>{successMsg}</span>
@@ -405,6 +431,7 @@ const PengaturanDassPage = () => {
           </div>
         )}
 
+        {/* Navigasi Tab Konfigurasi DASS-21 */}
         <div className="flex flex-wrap gap-2 mb-6 bg-white p-2 rounded-2xl border border-slate-200/80 shadow-2xs">
           {tabs.map((tab) => (
             <button
@@ -1046,6 +1073,7 @@ const PengaturanDassPage = () => {
         </div>
       )}
 
+      {/* MODAL KONFIRMASI HAPUS (CUTOFF / REKOMENDASI / PILIHAN SKOR) */}
       <ConfirmModal
         isOpen={confirmState.open}
         title={confirmState.title}

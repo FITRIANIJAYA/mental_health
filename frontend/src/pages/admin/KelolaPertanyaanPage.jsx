@@ -19,6 +19,7 @@ import SidebarKemahasiswaan from "../../components/SidebarKemahasiswaan";
 import ConfirmModal from "../../components/ConfirmModal";
 
 const KelolaPertanyaanPage = () => {
+  // State daftar pertanyaan, filter aspek, pencarian teks, status loading, dan notifikasi
   const [questions, setQuestions] = useState([]); // Daftar seluruh pertanyaan dari backend
   const [filterCategory, setFilterCategory] = useState("ALL"); // Filter dropdown aspek
   const [searchQuery, setSearchQuery] = useState(""); // Kata kunci pencarian teks soal
@@ -37,6 +38,7 @@ const KelolaPertanyaanPage = () => {
     isActive: true,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // State modal konfirmasi hapus pertanyaan
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -57,6 +59,7 @@ const KelolaPertanyaanPage = () => {
     }
   };
 
+  // Mengambil seluruh daftar pertanyaan kuesioner dari API saat halaman pertama kali dibuka
   useEffect(() => {
     let isMounted = true;
     const loadInitialQuestions = async () => {
@@ -125,11 +128,13 @@ const KelolaPertanyaanPage = () => {
     setIsModalOpen(true);
   };
 
+  // Menutup modal form dan mereset ID pertanyaan yang sedang diedit
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingId(null);
   };
 
+  // Menangani perubahan input form (teks, select, angka, dan checkbox aktif)
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setFormData((prev) => ({
@@ -239,6 +244,7 @@ const KelolaPertanyaanPage = () => {
       <SidebarKemahasiswaan />
 
       <main className="flex-1 p-6 lg:p-10 max-w-7xl w-full mx-auto">
+        {/* Header Halaman & Tombol Aksi Tambah Pertanyaan */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>
             <span className="inline-block text-xs font-semibold uppercase tracking-wider text-sky-600 mb-1">

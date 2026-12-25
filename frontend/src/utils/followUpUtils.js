@@ -6,6 +6,7 @@
  * ============================================================================
  */
 
+// Daftar pilihan status tindak lanjut konseling yang tersedia untuk dropdown
 export const FOLLOWUP_OPTIONS = [
   { value: "belum_dihubungi", label: "Belum Dihubungi" },
   { value: "sudah_dihubungi", label: "Sudah Dihubungi (WA/Email)" },
@@ -13,11 +14,13 @@ export const FOLLOWUP_OPTIONS = [
   { value: "selesai", label: "Selesai Ditindaklanjuti" },
 ];
 
+// Mengubah kode status tindak lanjut menjadi label teks berbahasa Indonesia
 export function getFollowUpLabel(status) {
   const found = FOLLOWUP_OPTIONS.find((opt) => opt.value === status);
   return found ? found.label : "Belum Dihubungi";
 }
 
+// Mengembalikan class Tailwind untuk warna badge sesuai status tindak lanjut
 export function getFollowUpBadgeClass(status) {
   switch (status) {
     case "sudah_dihubungi":

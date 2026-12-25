@@ -11,13 +11,16 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 
+// Props: `isOpen` (status tampil modal), `onClose` (callback saat modal ditutup)
 const ChangePasswordModal = ({ isOpen, onClose }) => {
   const { changePassword } = useAuth();
+  // State input form kata sandi (saat ini, baru, dan konfirmasi)
   const [formData, setFormData] = useState({
     currentPassword: "",
     newPassword: "",
     confirmPassword: "",
   });
+  // State toggle visibilitas teks kata sandi, pesan umpan balik, dan status submit
   const [showPasswords, setShowPasswords] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -25,6 +28,7 @@ const ChangePasswordModal = ({ isOpen, onClose }) => {
 
   if (!isOpen) return null;
 
+  // Reset seluruh input dan pesan saat modal ditutup
   const handleClose = () => {
     setFormData({ currentPassword: "", newPassword: "", confirmPassword: "" });
     setErrorMsg("");
@@ -33,11 +37,13 @@ const ChangePasswordModal = ({ isOpen, onClose }) => {
     onClose();
   };
 
+  // Memperbarui nilai input form dan menghapus pesan error saat pengguna mengetik ulang
   const handleChange = (e) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
     if (errorMsg) setErrorMsg("");
   };
 
+  // Validasi kekuatan kata sandi di sisi klien lalu kirim permintaan ubah kata sandi ke API
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");

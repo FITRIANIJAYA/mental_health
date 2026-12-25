@@ -46,22 +46,26 @@ ChartJS.register(
   Legend
 );
 
+// Label 3 sumbu aspek DASS-21 pada grafik Spider Chart
 const RADAR_LABELS = ["Depresi", "Kecemasan", "Stres"];
 
 const RiwayatScreeningPage = () => {
+  // State data riwayat, mode perbandingan grafik, status loading/error, dan modal konfirmasi hapus
   const [history, setHistory] = useState([]); // Daftar riwayat diurutkan kronologis (lama -> baru)
   const [compareMode, setCompareMode] = useState("latest_vs_avg"); // Mode perbandingan grafik
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [loading, setLoading] = useState(true); // Status pemuatan data riwayat
+  const [errorMsg, setErrorMsg] = useState(""); // Pesan error jika gagal memuat/menghapus data
+  const [deleteTarget, setDeleteTarget] = useState(null); // Item riwayat yang dipilih untuk dihapus
+  const [isDeleting, setIsDeleting] = useState(false); // Status loading saat proses hapus berjalan
 
+  // Menghapus satu riwayat screening terpilih melalui API lalu memperbarui daftar di state lokal
   const handleConfirmDeleteHistory = async () => {
     if (!deleteTarget) return;
     const targetId = deleteTarget._id || deleteTarget.id;
     setIsDeleting(true);
     setErrorMsg("");
     try {
+      // Panggil API penghapusan hasil screening berdasarkan ID
       await screeningService.deleteResultById(targetId);
       setHistory((prev) =>
         prev.filter((item) => (item._id || item.id) !== targetId)
@@ -77,10 +81,11 @@ const RiwayatScreeningPage = () => {
     }
   };
 
-  // Mengambil seluruh riwayat screening milik mahasiswa yang sedang login
+  // Mengambil seluruh riwayat screening milik mahasiswa yang sedang login saat halaman dibuka
   useEffect(() => {
     const fetchHistory = async () => {
       try {
+        // Panggil API riwayat screening mahasiswa
         const rawData = await screeningService.getHistory();
 
         if (Array.isArray(rawData)) {
@@ -103,12 +108,13 @@ const RiwayatScreeningPage = () => {
     fetchHistory();
   }, []);
 
-  // Konfigurasi Spider Chart (Radar Chart) per Kategori DASS-21 (Depresi, Kecemasan, Stres)
+  // Menyiapkan dataset Spider Chart sesuai mode perbandingan yang dipilih pengguna
   const spiderChartData = useMemo(() => {
     if (history.length === 0) {
       return { labels: RADAR_LABELS, datasets: [] };
     }
 
+    // Helper untuk mengambil nilai skor 3 subskala [Depresi, Kecemasan, Stres]
     const extractScores = (item) => [
       Number(item?.subScores?.Depresi ?? 0),
       Number(item?.subScores?.Kecemasan ?? 0),
@@ -120,6 +126,7 @@ const RiwayatScreeningPage = () => {
       ? formatIndonesianDate(latest.createdAt)
       : "Terbaru";
 
+    // Mode 1: Bandingkan hingga 3 sesi terakhir sekaligus
     if (compareMode === "all_recent") {
       const recent = history.slice(-3).reverse();
       const palette = [
@@ -146,6 +153,7 @@ const RiwayatScreeningPage = () => {
       };
     }
 
+    // Mode 2 & 3: Dataset utama selalu sesi terbaru, lalu ditambah pembanding (sebelumnya atau rata-rata)
     const datasets = [
       {
         label: `Sesi Terbaru (${latestDate})`,
@@ -205,6 +213,7 @@ const RiwayatScreeningPage = () => {
     };
   }, [history, compareMode]);
 
+  // Menghitung batas skala maksimum grafik radar (dibulatkan ke kelipatan 7 agar rapi)
   const radarMaxScale = useMemo(() => {
     let highest = 42;
     history.forEach((item) => {
@@ -218,6 +227,7 @@ const RiwayatScreeningPage = () => {
     return Math.ceil(highest / 7) * 7;
   }, [history]);
 
+  // Opsi tampilan Chart.js untuk Spider Chart (legend, tooltip tingkat keparahan, dan skala sumbu)
   const spiderChartOptions = useMemo(
     () => ({
       responsive: true,
@@ -402,6 +412,7 @@ const RiwayatScreeningPage = () => {
               </p>
             </div>
 
+            {/* Tombol pilih mode perbandingan grafik (muncul jika sudah >= 2 sesi) & tombol tes baru */}
             <div className="flex flex-wrap items-center gap-2">
               {history.length >= 2 && (
                 <div className="inline-flex rounded-xl bg-slate-100 p-1">
@@ -602,6 +613,7 @@ const RiwayatScreeningPage = () => {
 
       <Footer />
 
+      {/* Modal konfirmasi sebelum menghapus riwayat screening secara permanen */}
       <ConfirmModal
         isOpen={!!deleteTarget}
         title="Hapus Riwayat Screening?"

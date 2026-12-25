@@ -6,6 +6,7 @@
  * ============================================================================
  */
 
+// Props: `currentPage`, `totalPages`, `totalItems`, `pageSize`, dan callback `onPageChange(page)`
 const PaginationBar = ({
   currentPage = 1,
   totalPages = 1,
@@ -13,10 +14,12 @@ const PaginationBar = ({
   pageSize = 15,
   onPageChange,
 }) => {
+  // Sembunyikan bilah paginasi jika data kosong atau hanya terdiri dari 1 halaman
   if (totalItems === 0 || totalPages <= 1) {
     return null;
   }
 
+  // Hitung nomor urut item awal dan akhir yang sedang ditampilkan pada halaman aktif
   const startItem = (currentPage - 1) * pageSize + 1;
   const endItem = Math.min(currentPage * pageSize, totalItems);
 

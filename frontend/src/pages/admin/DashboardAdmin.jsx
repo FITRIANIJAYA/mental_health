@@ -15,7 +15,9 @@ import { formatIndonesianDate } from "../../utils/calculateScore";
 import SidebarAdmin from "../../components/SidebarAdmin";
 
 const DashboardAdmin = () => {
+  // Mengambil data profil admin yang sedang login dari AuthContext
   const { user } = useAuth();
+  // State ringkasan statistik sistem (jumlah pengguna per peran, fakultas, dan log keamanan)
   const [summary, setSummary] = useState({
     totalMahasiswa: 0,
     totalKemahasiswaan: 0,
@@ -26,6 +28,7 @@ const DashboardAdmin = () => {
   });
   const [loading, setLoading] = useState(true);
 
+  // Memuat data ringkasan sistem dari API backend saat halaman pertama kali dibuka
   useEffect(() => {
     let isMounted = true;
     adminService
@@ -58,6 +61,7 @@ const DashboardAdmin = () => {
       <SidebarAdmin />
 
       <main className="flex-1 p-6 lg:p-10 max-w-7xl w-full mx-auto">
+        {/* Banner Sambutan Administrator Sistem */}
         <div className="hero-banner rounded-3xl p-6 sm:p-9 mb-8">
           <span className="inline-block text-xs font-semibold uppercase tracking-wider text-indigo-600 mb-1">
             Dashboard Administrator Sistem
@@ -238,6 +242,7 @@ const DashboardAdmin = () => {
           )}
         </div>
 
+        {/* Catatan Pemisahan Wewenang (Least Privilege) antara Admin dan Kemahasiswaan */}
         <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-2xl p-5 flex items-start gap-3.5">
           <svg
             className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5"

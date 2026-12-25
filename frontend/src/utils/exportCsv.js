@@ -6,6 +6,7 @@
  * ============================================================================
  */
 
+// Membersihkan dan membungkus satu sel CSV agar aman dari koma, tanda kutip, dan Formula Injection
 function escapeCsvCell(value) {
   let str = value === null || value === undefined ? "" : String(value);
   // Cegah CSV Formula Injection di Excel/Sheets
@@ -18,6 +19,7 @@ function escapeCsvCell(value) {
   return str;
 }
 
+// Membentuk file CSV dari header & baris data, lalu memicu unduhan otomatis di browser
 export function downloadCsv(filename, headers = [], rows = []) {
   const headerLine = headers.map(escapeCsvCell).join(",");
   const bodyLines = rows.map((row) => row.map(escapeCsvCell).join(","));

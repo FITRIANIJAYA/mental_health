@@ -37,6 +37,7 @@ const {
 } = require("../utils/dass21Calculator");
 const { recordAuditLog } = require("../utils/auditLogger");
 
+// Pola validasi format input dan daftar nilai enum yang diizinkan di seluruh endpoint admin
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NIM_REGEX = /^[A-Za-z0-9.\-/]{4,30}$/;
 
@@ -52,6 +53,10 @@ const VALID_FOLLOWUP_STATUSES = [
 const SEVERITY_ORDER = ["Normal", "Ringan", "Sedang", "Berat", "Sangat Berat"];
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * Mengonversi parameter ID (dari `req.params`) menjadi bilangan bulat positif.
+ * Mengembalikan `null` jika tidak valid.
+ */
 function parsePositiveIntId(rawId) {
   const num = Number(rawId);
   return Number.isInteger(num) && num > 0 ? num : null;
@@ -61,6 +66,11 @@ function parsePositiveIntId(rawId) {
 // 0. RINGKASAN TATA KELOLA SISTEM — KHUSUS ADMIN SISTEM
 // ============================================================================
 
+/**
+ * GET /api/admin/system-summary
+ * Mengambil ringkasan tata kelola sistem untuk dashboard Admin: jumlah akun per peran,
+ * jumlah fakultas aktif, total catatan audit log, serta 5 log aktivitas terbaru.
+ */
 async function getSystemSummary(req, res) {
   try {
     const [
@@ -114,6 +124,12 @@ async function getSystemSummary(req, res) {
 // 1. RINGKASAN & ANALITIK ADMIN
 // ============================================================================
 
+/**
+ * GET /api/admin/summary
+ * Mengambil statistik ringkas untuk dashboard Unit Kemahasiswaan: total partisipan unik,
+ * total sesi screening, jumlah soal aktif, jumlah hasil berisiko tinggi (sedang ke atas),
+ * serta 5 partisipan screening terbaru beserta status tindak lanjutnya.
+ */
 async function getSummary(req, res) {
   try {
     const [
@@ -199,12 +215,20 @@ async function getSummary(req, res) {
   }
 }
 
+/**
+ * GET /api/admin/analytics
+ * Menghitung data analitik agregat hasil screening dengan filter opsional fakultas
+ * dan rentang tanggal (`startDate`, `endDate` dalam zona waktu WITA/+08:00).
+ * Mengembalikan distribusi kategori, distribusi fakultas + rata-rata skor,
+ * titik scatter plot, serta daftar peserta lengkap.
+ */
 async function getAggregateAnalytics(req, res) {
   try {
     const facultyFilter = String(req.query.faculty || "").trim();
     const startDateRaw = String(req.query.startDate || "").trim();
     const endDateRaw = String(req.query.endDate || "").trim();
 
+    // Susun kondisi filter WHERE berdasarkan fakultas dan rentang tanggal (jika diberikan)
     const whereClause = {};
     if (facultyFilter && facultyFilter.toUpperCase() !== "ALL") {
       whereClause.faculty = facultyFilter;
@@ -262,6 +286,7 @@ async function getAggregateAnalytics(req, res) {
       loadDassConfigFromDb(),
     ]);
 
+    // Agregasi hasil screening ke distribusi kategori, fakultas, scatter plot, dan daftar peserta
     const categoryMap = {};
     const facultyMap = {};
     const participantSet = new Set();
@@ -318,8 +343,10 @@ async function getAggregateAnalytics(req, res) {
       };
     });
 
+    // Urutkan daftar peserta dari sesi screening terbaru ke terlama
     participants.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
+    // Susun distribusi kategori mengikuti urutan tingkat keparahan baku (Normal -> Sangat Berat)
     const categoryDistribution = SEVERITY_ORDER.filter(
       (cat) => categoryMap[cat] > 0
     ).map((cat) => ({
@@ -365,6 +392,10 @@ async function getAggregateAnalytics(req, res) {
 // 2. CRUD BANK SOAL (`questions`)
 // ============================================================================
 
+/**
+ * GET /api/admin/questions
+ * Mengambil seluruh bank soal kuesioner (aktif maupun nonaktif) berurutan sesuai nomor urut.
+ */
 async function getQuestions(req, res) {
   try {
     const questions = await Question.findAll({
@@ -383,6 +414,11 @@ async function getQuestions(req, res) {
   }
 }
 
+/**
+ * POST /api/admin/questions
+ * Menambahkan pertanyaan kuesioner baru ke tabel `questions` setelah validasi teks,
+ * kategori DASS-21, nomor urut (otomatis di akhir jika kosong), dan bobot soal.
+ */
 async function createQuestion(req, res) {
   try {
     const { text, category = "Stres", order, weight = 1, isActive = true } =
@@ -455,6 +491,11 @@ async function createQuestion(req, res) {
   }
 }
 
+/**
+ * PUT /api/admin/questions/:id
+ * Memperbarui data pertanyaan kuesioner secara parsial.
+ * Menjaga aturan bisnis agar minimal selalu tersisa 1 pertanyaan aktif.
+ */
 async function updateQuestion(req, res) {
   try {
     const questionId = parsePositiveIntId(req.params.id);
@@ -550,6 +591,11 @@ async function updateQuestion(req, res) {
   }
 }
 
+/**
+ * DELETE /api/admin/questions/:id
+ * Menghapus pertanyaan kuesioner berdasarkan ID, dengan proteksi agar tidak
+ * menghapus satu-satunya pertanyaan aktif yang tersisa di sistem.
+ */
 async function deleteQuestion(req, res) {
   try {
     const questionId = parsePositiveIntId(req.params.id);
@@ -599,6 +645,10 @@ async function deleteQuestion(req, res) {
 // 3. CRUD SKALA PILIHAN JAWABAN & SKOR (`screening_options`) — KHUSUS ADMIN
 // ============================================================================
 
+/**
+ * GET /api/admin/options
+ * Mengambil seluruh opsi skala jawaban dan nilai skornya dari tabel `screening_options`.
+ */
 async function getOptions(req, res) {
   try {
     const options = await ScreeningOption.findAll({
@@ -614,6 +664,10 @@ async function getOptions(req, res) {
   }
 }
 
+/**
+ * POST /api/admin/options
+ * Menambahkan opsi pilihan jawaban dan nilai skor baru (bilangan bulat 0-20, unik).
+ */
 async function createOption(req, res) {
   try {
     const { score, label, order, isActive = true } = req.body || {};
@@ -670,6 +724,11 @@ async function createOption(req, res) {
   }
 }
 
+/**
+ * PUT /api/admin/options/:id
+ * Memperbarui skor, label, urutan, atau status aktif opsi jawaban.
+ * Menjaga aturan minimal 2 pilihan skor tetap aktif agar kuesioner dapat dijawab.
+ */
 async function updateOption(req, res) {
   try {
     const optionId = parsePositiveIntId(req.params.id);
@@ -755,6 +814,10 @@ async function updateOption(req, res) {
   }
 }
 
+/**
+ * DELETE /api/admin/options/:id
+ * Menghapus pilihan skor berdasarkan ID, selama masih tersisa minimal 2 pilihan aktif.
+ */
 async function deleteOption(req, res) {
   try {
     const optionId = parsePositiveIntId(req.params.id);
@@ -801,6 +864,11 @@ async function deleteOption(req, res) {
 // 4. CRUD ATURAN PENILAIAN, SKOR, & KATEGORI (`dass_cutoffs`) — KHUSUS ADMIN
 // ============================================================================
 
+/**
+ * GET /api/admin/cutoffs
+ * Mengambil seluruh aturan rentang skor (cutoff) DASS-21 yang diurutkan per aspek,
+ * tingkat keparahan (`rank`), dan skor minimum.
+ */
 async function getCutoffs(req, res) {
   try {
     const cutoffs = await DassCutoff.findAll({
@@ -820,6 +888,11 @@ async function getCutoffs(req, res) {
   }
 }
 
+/**
+ * POST /api/admin/cutoffs
+ * Menambahkan aturan penilaian cutoff baru (aspek, rentang min-max, label, level,
+ * rank keparahan, dan faktor pengali/multiplier DASS-21).
+ */
 async function createCutoff(req, res) {
   try {
     const {
@@ -906,6 +979,11 @@ async function createCutoff(req, res) {
   }
 }
 
+/**
+ * PUT /api/admin/cutoffs/:id
+ * Memperbarui aturan cutoff penilaian DASS-21 secara parsial dengan validasi
+ * konsistensi rentang skor (`maxScore >= minScore` atau `null` untuk tak terbatas).
+ */
 async function updateCutoff(req, res) {
   try {
     const cutoffId = parsePositiveIntId(req.params.id);
@@ -1006,6 +1084,11 @@ async function updateCutoff(req, res) {
   }
 }
 
+/**
+ * DELETE /api/admin/cutoffs/:id
+ * Menghapus aturan cutoff berdasarkan ID, dengan proteksi agar setiap aspek
+ * selalu memiliki minimal 1 aturan kategori tersisa.
+ */
 async function deleteCutoff(req, res) {
   try {
     const cutoffId = parsePositiveIntId(req.params.id);
@@ -1052,6 +1135,10 @@ async function deleteCutoff(req, res) {
 // 5. CRUD REKOMENDASI TINDAK LANJUT (`recommendations`) — KHUSUS ADMIN
 // ============================================================================
 
+/**
+ * GET /api/admin/recommendations
+ * Mengambil seluruh teks rekomendasi tindak lanjut berdasarkan tingkat keparahan.
+ */
 async function getRecommendations(req, res) {
   try {
     const rows = await Recommendation.findAll({ order: [["id", "ASC"]] });
@@ -1062,6 +1149,10 @@ async function getRecommendations(req, res) {
   }
 }
 
+/**
+ * POST /api/admin/recommendations
+ * Menambahkan data rekomendasi baru untuk satu level keparahan tertentu (unik per level).
+ */
 async function createRecommendation(req, res) {
   try {
     const { level, title, message, actionNote } = req.body || {};
@@ -1118,6 +1209,10 @@ async function createRecommendation(req, res) {
   }
 }
 
+/**
+ * PUT /api/admin/recommendations/:id
+ * Memperbarui judul, isi pesan rekomendasi, atau catatan tindakan (`actionNote`).
+ */
 async function updateRecommendation(req, res) {
   try {
     const recId = parsePositiveIntId(req.params.id);
@@ -1179,6 +1274,10 @@ async function updateRecommendation(req, res) {
   }
 }
 
+/**
+ * DELETE /api/admin/recommendations/:id
+ * Menghapus data rekomendasi berdasarkan ID, dengan menjaga minimal tersisa 1 data.
+ */
 async function deleteRecommendation(req, res) {
   try {
     const recId = parsePositiveIntId(req.params.id);
@@ -1223,6 +1322,10 @@ async function deleteRecommendation(req, res) {
 // 6. CRUD MASTER FAKULTAS (`faculties`) — KHUSUS ADMIN
 // ============================================================================
 
+/**
+ * GET /api/admin/faculties
+ * Mengambil seluruh master data fakultas (aktif maupun nonaktif).
+ */
 async function getFaculties(req, res) {
   try {
     const rows = await Faculty.findAll({ order: [["id", "ASC"]] });
@@ -1233,6 +1336,10 @@ async function getFaculties(req, res) {
   }
 }
 
+/**
+ * POST /api/admin/faculties
+ * Menambahkan master data fakultas baru dengan kode unik dan nama fakultas.
+ */
 async function createFaculty(req, res) {
   try {
     const { code, name, isActive = true } = req.body || {};
@@ -1274,6 +1381,12 @@ async function createFaculty(req, res) {
   }
 }
 
+/**
+ * PUT /api/admin/faculties/:id
+ * Memperbarui kode, nama, atau status aktif fakultas.
+ * Jika kode fakultas berubah, perubahan otomatis disinkronkan ke tabel `users` dan
+ * `screening_results` dalam satu transaksi database agar data historis tetap konsisten.
+ */
 async function updateFaculty(req, res) {
   try {
     const facId = parsePositiveIntId(req.params.id);
@@ -1316,6 +1429,7 @@ async function updateFaculty(req, res) {
       fac.isActive = nextActive;
     }
 
+    // Simpan perubahan fakultas dan sinkronkan kode baru ke tabel terkait secara atomik
     await sequelize.transaction(async (t) => {
       await fac.save({ transaction: t });
       if (oldCode !== fac.code) {
@@ -1352,6 +1466,10 @@ async function updateFaculty(req, res) {
   }
 }
 
+/**
+ * DELETE /api/admin/faculties/:id
+ * Menghapus master data fakultas, dengan proteksi minimal 1 fakultas tetap aktif.
+ */
 async function deleteFaculty(req, res) {
   try {
     const facId = parsePositiveIntId(req.params.id);
@@ -1398,6 +1516,11 @@ async function deleteFaculty(req, res) {
 // 7. LOG AKTIVITAS & KEAMANAN (`audit_logs`) — KHUSUS ADMIN
 // ============================================================================
 
+/**
+ * GET /api/admin/audit-logs
+ * Mengambil daftar log aktivitas keamanan dengan dukungan paginasi (`page`, `limit`
+ * maks 200) dan filter jenis aksi (`action`), dilengkapi info pengguna pelakunya.
+ */
 async function getAuditLogs(req, res) {
   try {
     const rawLimit = Number(req.query.limit) || 50;
@@ -1449,6 +1572,11 @@ async function getAuditLogs(req, res) {
 // 8. CRUD PENGGUNA (`users`) — KHUSUS ADMIN
 // ============================================================================
 
+/**
+ * GET /api/admin/users
+ * Mengambil seluruh daftar akun pengguna beserta jumlah sesi screening yang pernah
+ * dilakukan masing-masing pengguna (`screeningsCount`), tanpa menyertakan password.
+ */
 async function getUsers(req, res) {
   try {
     const users = await User.findAll({
@@ -1492,6 +1620,11 @@ async function getUsers(req, res) {
   }
 }
 
+/**
+ * POST /api/admin/users
+ * Membuat akun pengguna baru oleh Admin (peran `mahasiswa`, `unit_kemahasiswaan`,
+ * atau `admin`). Untuk peran mahasiswa, NIM, WhatsApp, dan fakultas aktif wajib valid.
+ */
 async function createUser(req, res) {
   try {
     const { nim, name, email, whatsapp, faculty, password, role = "mahasiswa" } =
@@ -1595,6 +1728,12 @@ async function createUser(req, res) {
   }
 }
 
+/**
+ * PUT /api/admin/users/:id
+ * Memperbarui profil, peran, atau reset kata sandi pengguna oleh Admin.
+ * Melindungi akun admin sendiri agar tidak diturunkan perannya, menjaga minimal
+ * 1 admin di sistem, dan menaikkan `tokenVersion` saat sandi di-reset agar sesi lama gugur.
+ */
 async function updateUser(req, res) {
   try {
     const userId = parsePositiveIntId(req.params.id);
@@ -1634,6 +1773,7 @@ async function updateUser(req, res) {
       user.whatsapp = waCheck.value;
     }
 
+    // Proteksi peran admin: tidak boleh menurunkan peran diri sendiri atau admin terakhir
     const nextRole = VALID_ROLES.includes(role) ? role : user.role;
     if (user.role === "admin" && nextRole !== "admin") {
       if (user.id === req.user.id) {
@@ -1689,6 +1829,7 @@ async function updateUser(req, res) {
       }
     }
 
+    // Jika admin mengisi kata sandi baru, hash ulang dan naikkan `tokenVersion` untuk mencabut sesi lama
     if (typeof newPassword === "string" && newPassword.length > 0) {
       const pwCheck = validatePasswordStrength(newPassword);
       if (!pwCheck.valid) {
@@ -1732,6 +1873,11 @@ async function updateUser(req, res) {
   }
 }
 
+/**
+ * DELETE /api/admin/users/:id
+ * Menghapus akun pengguna berdasarkan ID. Melarang penghapusan akun sendiri
+ * serta melarang penghapusan satu-satunya akun Admin yang tersisa di sistem.
+ */
 async function deleteUser(req, res) {
   try {
     const userId = parsePositiveIntId(req.params.id);
@@ -1785,6 +1931,11 @@ async function deleteUser(req, res) {
 // 9. DETAIL & HAPUS HASIL SCREENING (`screening_results` + `screening_answers`)
 // ============================================================================
 
+/**
+ * GET /api/admin/screenings/:id
+ * Mengambil detail satu hasil screening lengkap dengan identitas mahasiswa
+ * dan rincian jawaban per pertanyaan (`answerDetails`).
+ */
 async function getScreeningDetail(req, res) {
   try {
     const resultId = parsePositiveIntId(req.params.id);
@@ -1824,6 +1975,10 @@ async function getScreeningDetail(req, res) {
   }
 }
 
+/**
+ * DELETE /api/admin/screenings/:id
+ * Menghapus satu data hasil screening berdasarkan ID dan mencatatnya ke audit log.
+ */
 async function deleteScreening(req, res) {
   try {
     const resultId = parsePositiveIntId(req.params.id);
@@ -1856,6 +2011,11 @@ async function deleteScreening(req, res) {
   }
 }
 
+/**
+ * PATCH /api/admin/screenings/:id/follow-up
+ * Memperbarui status dan catatan tindak lanjut konseling untuk satu hasil screening,
+ * sekaligus mencatat waktu tindak lanjut (`followedUpAt`) dan petugas (`followedUpBy`).
+ */
 async function updateScreeningFollowUp(req, res) {
   try {
     const resultId = parsePositiveIntId(req.params.id);
@@ -1929,6 +2089,12 @@ async function updateScreeningFollowUp(req, res) {
 //     KHUSUS UNIT KEMAHASISWAAN — Mahasiswa yang belum tes TIDAK ditampilkan
 // ============================================================================
 
+/**
+ * GET /api/admin/students-monitoring
+ * Menampilkan daftar pemantauan mahasiswa khusus Unit Kemahasiswaan (read-only).
+ * Hanya menyertakan mahasiswa yang sudah pernah mengikuti screening (>= 1 sesi),
+ * menghitung selisih skor dengan tes sebelumnya (`scoreDelta`), serta ringkasan risiko.
+ */
 async function getStudentsMonitoring(req, res) {
   try {
     const [students, allResults] = await Promise.all([
@@ -1966,6 +2132,7 @@ async function getStudentsMonitoring(req, res) {
       }),
     ]);
 
+    // Kelompokkan seluruh hasil screening berdasarkan `userId` (urutan sudah DESC dari query)
     const resultsByUser = new Map();
     for (const row of allResults) {
       const r = row.toJSON();
@@ -2035,6 +2202,11 @@ async function getStudentsMonitoring(req, res) {
   }
 }
 
+/**
+ * GET /api/admin/students-monitoring/:studentId
+ * Mengambil profil mahasiswa beserta seluruh riwayat screening-nya secara lengkap
+ * untuk halaman detail pemantauan Unit Kemahasiswaan (menolak jika belum pernah tes).
+ */
 async function getStudentMonitoringDetail(req, res) {
   try {
     const studentId = parsePositiveIntId(req.params.studentId);

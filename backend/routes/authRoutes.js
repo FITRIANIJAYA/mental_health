@@ -13,6 +13,8 @@ const authMiddleware = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
+// Pembatas percobaan login: maksimal 10 kali gagal per 15 menit per IP
+// `skipSuccessfulRequests: true` memastikan login yang berhasil tidak mengurangi kuota
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
@@ -26,6 +28,7 @@ const loginLimiter = rateLimit({
   },
 });
 
+// Pembatas registrasi: maksimal 10 pendaftaran akun per 1 jam per IP untuk mencegah spam bot
 const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 10,
@@ -38,6 +41,7 @@ const registerLimiter = rateLimit({
   },
 });
 
+// Pembatas aksi sensitif kata sandi: maksimal 10 permintaan per 15 menit per IP
 const passwordActionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
@@ -50,19 +54,19 @@ const passwordActionLimiter = rateLimit({
   },
 });
 
-// Rute publik:
-router.post("/register", registerLimiter, authController.register);
-router.post("/login", loginLimiter, authController.login);
+// Rute publik (tidak memerlukan token JWT):
+router.post("/register", registerLimiter, authController.register); // Pendaftaran akun mahasiswa baru
+router.post("/login", loginLimiter, authController.login); // Masuk menggunakan email/NIM & kata sandi
 
-// Rute terlindungi (wajib token JWT valid):
-router.get("/me", authMiddleware, authController.getMe);
-router.put("/profile", authMiddleware, authController.updateProfile);
-router.post("/logout", authMiddleware, authController.logout);
+// Rute terlindungi (wajib menyertakan header Authorization: Bearer <token>):
+router.get("/me", authMiddleware, authController.getMe); // Ambil profil pengguna yang sedang login
+router.put("/profile", authMiddleware, authController.updateProfile); // Perbarui profil (nama, fakultas, WhatsApp)
+router.post("/logout", authMiddleware, authController.logout); // Keluar & batalkan token lewat kenaikan tokenVersion
 router.put(
   "/change-password",
   authMiddleware,
   passwordActionLimiter,
   authController.changePassword
-);
+); // Ganti kata sandi & invalidasi seluruh sesi lama
 
 module.exports = router;

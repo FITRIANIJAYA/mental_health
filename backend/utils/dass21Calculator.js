@@ -20,9 +20,14 @@ const {
 } = require("../seed");
 
 /**
- * Mengambil seluruh konfigurasi aktif DASS-21 langsung dari database MySQL.
+ * Mengambil seluruh konfigurasi aktif DASS-21 langsung dari database MySQL
+ * secara paralel menggunakan `Promise.all` (pilihan skor, tabel cutoff, dan rekomendasi).
+ * Jika tabel cutoff/rekomendasi kosong, otomatis jatuh ke data default dari `seed.js`.
+ *
+ * @returns {Promise<{ options: Array, cutoffs: Array, recommendations: Array, maxOptionScore: number }>}
  */
 async function loadDassConfigFromDb() {
+  // Query 3 tabel konfigurasi secara bersamaan agar waktu respons lebih cepat
   const [options, cutoffs, recommendations] = await Promise.all([
     ScreeningOption.findAll({
       where: { isActive: true },
@@ -43,10 +48,12 @@ async function loadDassConfigFromDb() {
     }),
   ]);
 
+  // Konversi instance Sequelize menjadi objek JavaScript biasa (plain JSON)
   const plainOptions = options.map((o) => o.toJSON());
   const plainCutoffs = cutoffs.map((c) => c.toJSON());
   const plainRecommendations = recommendations.map((r) => r.toJSON());
 
+  // Cari nilai skor tertinggi pada opsi jawaban (standar DASS-21 adalah 3)
   const maxOptionScore =
     plainOptions.length > 0
       ? Math.max(...plainOptions.map((o) => Number(o.score) || 0))
@@ -64,7 +71,13 @@ async function loadDassConfigFromDb() {
 }
 
 /**
- * Mencocokkan skor akhir satu subskala dengan tabel aturan `dass_cutoffs`.
+ * Mencocokkan skor akhir satu subskala (setelah dikali multiplier) dengan
+ * tabel aturan `dass_cutoffs` untuk menentukan label & tingkat keparahan.
+ *
+ * @param {string} [aspect=""] - Nama aspek/subskala (mis. "Depresi", "Kecemasan", "Stres")
+ * @param {number} [scaledScore=0] - Skor subskala yang sudah diskalakan (mis. skor mentah x 2)
+ * @param {Array|null} [cutoffsList=null] - Daftar aturan cutoff dari DB (fallback ke default)
+ * @returns {{ label: string, level: string, rank: number, multiplier: number }}
  */
 function interpretSubscale(aspect = "", scaledScore = 0, cutoffsList = null) {
   const source =
@@ -74,10 +87,12 @@ function interpretSubscale(aspect = "", scaledScore = 0, cutoffsList = null) {
 
   const key = String(aspect).trim().toLowerCase();
 
+  // 1. Cari kecocokan persis nama aspek (case-insensitive)
   let matchedRows = source.filter(
     (c) => String(c.aspect || "").trim().toLowerCase() === key
   );
 
+  // 2. Jika tidak persis, lakukan pencocokan kata kunci (mis. "anxiety" -> "Kecemasan")
   if (matchedRows.length === 0) {
     if (key.includes("depres")) {
       matchedRows = source.filter((c) => c.aspect === "Depresi");
@@ -90,14 +105,17 @@ function interpretSubscale(aspect = "", scaledScore = 0, cutoffsList = null) {
     }
   }
 
+  // 3. Fallback terakhir ke aturan "Umum" bawaan bila tidak ada baris yang cocok
   if (matchedRows.length === 0) {
     matchedRows = DEFAULT_DASS_CUTOFFS.filter((c) => c.aspect === "Umum");
   }
 
+  // Urutkan rentang dari batas skor terendah ke tertinggi
   const sorted = [...matchedRows].sort(
     (a, b) => Number(a.minScore) - Number(b.minScore)
   );
 
+  // Cari rentang di mana `minScore <= scaledScore <= maxScore` (maxScore null berarti tak hingga)
   const exact = sorted.find((row) => {
     const min = Number(row.minScore) || 0;
     const max =
@@ -116,7 +134,7 @@ function interpretSubscale(aspect = "", scaledScore = 0, cutoffsList = null) {
     };
   }
 
-  // Fallback jika ada celah rentang yang diedit manual oleh Admin
+  // Fallback jika ada celah rentang yang diedit manual oleh Admin/Unit Kemahasiswaan
   const fallback =
     scaledScore < (Number(sorted[0]?.minScore) || 0)
       ? sorted[0]
@@ -132,7 +150,12 @@ function interpretSubscale(aspect = "", scaledScore = 0, cutoffsList = null) {
 }
 
 /**
- * Mengambil teks rekomendasi tindak lanjut dari tabel `recommendations` berdasarkan level.
+ * Mengambil teks rekomendasi tindak lanjut dari tabel `recommendations` berdasarkan level keparahan.
+ * Jika level `extremely_severe` tidak ditemukan, jatuh ke `severe`, lalu ke `normal`.
+ *
+ * @param {string} [level="normal"] - Kode tingkat keparahan (normal, mild, moderate, severe, extremely_severe)
+ * @param {Array|null} [recommendationsList=null] - Daftar rekomendasi dari DB
+ * @returns {string} Pesan rekomendasi tindak lanjut
  */
 function getRecommendationByLevel(level = "normal", recommendationsList = null) {
   const source =
@@ -153,7 +176,12 @@ function getRecommendationByLevel(level = "normal", recommendationsList = null) 
 }
 
 /**
- * Mengambil nilai multiplier (pengali skor, default 2) untuk satu subskala dari `dass_cutoffs`.
+ * Mengambil nilai multiplier (pengali skor, standar DASS-21 = 2) untuk satu subskala
+ * dari tabel `dass_cutoffs`.
+ *
+ * @param {string} [aspect=""] - Nama subskala
+ * @param {Array|null} [cutoffsList=null] - Daftar aturan cutoff
+ * @returns {number} Nilai pengali positif (default 2)
  */
 function getAspectMultiplier(aspect = "", cutoffsList = null) {
   const source =
@@ -169,7 +197,18 @@ function getAspectMultiplier(aspect = "", cutoffsList = null) {
 }
 
 /**
- * Fungsi utama penghitung hasil DASS-21 berbasis konfigurasi database.
+ * Fungsi utama penghitung hasil screening DASS-21 berbasis konfigurasi database.
+ * Langkah perhitungan:
+ * 1. Memetakan jawaban mahasiswa berdasarkan `questionId`.
+ * 2. Menjumlahkan skor mentah berbobot per subskala (Depresi, Kecemasan, Stres).
+ * 3. Menskalakan skor tiap subskala (normalisasi proporsional x2 untuk standar DASS-21).
+ * 4. Menginterpretasikan kategori tiap subskala berdasarkan tabel `dass_cutoffs`.
+ * 5. Menentukan kategori & level akhir berdasarkan tingkat keparahan tertinggi (worst-case).
+ *
+ * @param {Array} [questions=[]] - Daftar soal aktif beserta kategori dan bobotnya
+ * @param {Array} [answers=[]] - Daftar jawaban mahasiswa (`{ questionId, score }`)
+ * @param {object} [config={}] - Konfigurasi DASS-21 dari `loadDassConfigFromDb()`
+ * @returns {object} Ringkasan skor mentah, skor skala, kategori per subskala, kategori akhir, dan rekomendasi
  */
 function calculateDass21(questions = [], answers = [], config = {}) {
   const cutoffsList = config.cutoffs || DEFAULT_DASS_CUTOFFS;
@@ -177,6 +216,7 @@ function calculateDass21(questions = [], answers = [], config = {}) {
   const maxOptionScore =
     Number(config.maxOptionScore) > 0 ? Number(config.maxOptionScore) : 3;
 
+  // Buat kamus (map) `questionId -> score` agar pencarian skor jawaban berlangsung O(1)
   const answerMap = {};
   answers.forEach((item) => {
     if (item && item.questionId !== undefined) {
@@ -188,6 +228,7 @@ function calculateDass21(questions = [], answers = [], config = {}) {
   const rawSubScores = {};
   const subMaxRaw = {};
 
+  // Akumulasi skor mentah dan skor mentah maksimal per aspek/subskala
   questions.forEach((q) => {
     const qId = String(q.id);
     const rawScore = answerMap[qId] ?? 0;
@@ -208,6 +249,7 @@ function calculateDass21(questions = [], answers = [], config = {}) {
   let totalScore = 0;
   let maxScore = 0;
 
+  // Hitung skor akhir (scaled) dan kategori keparahan untuk setiap subskala
   Object.entries(rawSubScores).forEach(([aspect, sum]) => {
     const multiplier = getAspectMultiplier(aspect, cutoffsList);
     const maxRawForAspect = subMaxRaw[aspect] || 7 * maxOptionScore;
@@ -231,11 +273,13 @@ function calculateDass21(questions = [], answers = [], config = {}) {
     const match = interpretSubscale(aspect, scaled, cutoffsList);
     subCategories[aspect] = match.label;
 
+    // Pilih tingkat keparahan tertinggi (rank terbesar) sebagai status keseluruhan mahasiswa
     if (!highestMatch || match.rank > highestMatch.rank) {
       highestMatch = match;
     }
   });
 
+  // Jika tidak ada subskala yang terhitung, gunakan interpretasi kategori Umum
   const fallbackMatch = interpretSubscale("Umum", totalScore, cutoffsList);
   const finalMatch = highestMatch || fallbackMatch;
 
@@ -257,7 +301,10 @@ function calculateDass21(questions = [], answers = [], config = {}) {
 
 /**
  * Membangun tabel referensi norma (Depresi, Kecemasan, Stres) dari `dass_cutoffs`
- * untuk ditampilkan secara dinamis pada halaman hasil mahasiswa.
+ * untuk ditampilkan secara dinamis pada halaman informasi & hasil screening mahasiswa.
+ *
+ * @param {Array|null} [cutoffsList=null] - Daftar aturan cutoff dari database
+ * @returns {Array<{ rank: number, severity: string, level: string, depresi: string, kecemasan: string, stres: string }>}
  */
 function buildNormTable(cutoffsList = null) {
   const source =
@@ -265,7 +312,9 @@ function buildNormTable(cutoffsList = null) {
       ? cutoffsList
       : DEFAULT_DASS_CUTOFFS;
 
+  // 5 peringkat keparahan standar DASS-21: 0 (Normal) s.d. 4 (Sangat Berat)
   const ranks = [0, 1, 2, 3, 4];
+  // Helper pemformat teks rentang skor (mis. "0 – 9" atau "≥ 28")
   const formatRange = (row) => {
     if (!row) return "-";
     if (row.maxScore === null || row.maxScore === undefined) {

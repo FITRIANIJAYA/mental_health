@@ -7,6 +7,7 @@
  * ============================================================================
  */
 
+// Menormalisasi nomor WhatsApp ke format internasional tanpa '+' (mis. 0812... -> 62812...)
 export function formatWhatsappForWaMe(rawWhatsapp) {
   const digits = String(rawWhatsapp || "").replace(/\D/g, "");
   if (digits.length < 9 || digits.length > 15) return "";
@@ -16,6 +17,7 @@ export function formatWhatsappForWaMe(rawWhatsapp) {
   return digits;
 }
 
+// Menyusun template pesan tindak lanjut konseling yang sopan dan menjaga privasi mahasiswa
 export function buildFollowUpMessage({ name, nim, category, totalScore } = {}) {
   const identity = `${name || "Mahasiswa"}${nim && nim !== "-" ? ` (NIM: ${nim})` : ""}`;
   const scoreDetail = category
@@ -34,6 +36,7 @@ export function buildFollowUpMessage({ name, nim, category, totalScore } = {}) {
   );
 }
 
+// Membuat tautan WhatsApp (`wa.me`) lengkap dengan pesan tindak lanjut ter-encode
 export function buildWhatsAppUrl({ whatsapp, name, nim, category, totalScore } = {}) {
   const normalized = formatWhatsappForWaMe(whatsapp);
   if (!normalized) return null;
@@ -41,6 +44,7 @@ export function buildWhatsAppUrl({ whatsapp, name, nim, category, totalScore } =
   return `https://wa.me/${normalized}?text=${encodeURIComponent(text)}`;
 }
 
+// Membuat tautan Email (`mailto:`) lengkap dengan subjek dan isi pesan tindak lanjut
 export function buildEmailUrl({ email, name, nim, category, totalScore } = {}) {
   const cleanEmail = String(email || "").trim();
   if (!cleanEmail || cleanEmail === "-" || !cleanEmail.includes("@")) {

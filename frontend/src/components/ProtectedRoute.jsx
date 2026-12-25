@@ -14,6 +14,7 @@ import { Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import NotFoundPage from "../pages/NotFoundPage";
 
+// Props: `children` (halaman yang dilindungi), `allowedRoles` (daftar peran yang diizinkan mengakses rute)
 const ProtectedRoute = ({ children, allowedRoles = [] }) => {
   const { user, loading } = useAuth();
 

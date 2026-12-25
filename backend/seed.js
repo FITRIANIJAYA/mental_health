@@ -8,7 +8,11 @@
  *         3. 20 Aturan Penilaian & Kategori DASS-21 (`dass_cutoffs`)
  *         4. 5 Teks Rekomendasi per Tingkat Keparahan (`recommendations`)
  *         5. 21 Butir Pertanyaan Standar DASS-21 (`questions`)
- *         6. 1 Akun Admin Default (`users`)
+ *         6. 1 Akun Admin Sistem Default (`users`)
+ *         7. 1 Akun Unit Kemahasiswaan Default (`users`)
+ *
+ * Catatan: Konstanta `DEFAULT_*` juga diekspor agar dapat digunakan sebagai
+ * referensi fallback oleh kalkulator DASS-21 dan pengujian otomatis.
  * ============================================================================
  */
 
@@ -171,7 +175,9 @@ const DASS21_SEED_QUESTIONS = [
 ];
 
 /**
- * Mengisi seluruh data awal secara aman & idempoten (hanya jika tabel masih kosong).
+ * Mengisi seluruh data awal secara aman & idempoten (hanya menyisipkan data
+ * jika tabel masih kosong atau akun bawaan belum ada, sehingga aman dipanggil
+ * berulang kali saat server menyala tanpa menimpa data yang sudah ada).
  */
 async function seedInitialData() {
   // 1. Master Fakultas
@@ -215,6 +221,8 @@ async function seedInitialData() {
   }
 
   // 6. Akun Admin Sistem Default
+  // Di mode produksi, pembuatan akun default mewajibkan password dari environment variable
+  // agar tidak pernah memakai kata sandi bawaan yang mudah ditebak.
   const isProduction =
     process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
 
@@ -291,6 +299,8 @@ async function seedInitialData() {
   }
 }
 
+// Jalankan proses seeding secara mandiri hanya jika file ini dieksekusi langsung
+// via terminal (`node backend/seed.js`), bukan saat di-import oleh `server.js` atau test.
 if (require.main === module) {
   (async () => {
     try {
