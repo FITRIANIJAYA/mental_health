@@ -248,36 +248,71 @@ const TestScreeningPage = () => {
             </p>
 
             {/* Panduan Pengisian */}
-            <div className="bg-slate-50 rounded-xl border border-slate-200/70 p-5 mb-6 space-y-3">
+            <div className="bg-slate-50 rounded-xl border border-slate-200/70 p-5 mb-6 space-y-4">
               <h2 className="text-sm font-bold text-slate-800">
-                Petunjuk Pengisian &amp; Kalkulasi Skor DASS-21:
+                Petunjuk Pengisian &amp; Kalkulasi Skor DASS-21
               </h2>
-              <ul className="text-sm text-slate-600 space-y-2 list-disc list-inside">
-                <li>
-                  Total pertanyaan aktif:{" "}
-                  <strong>
-                    {loadingQuestions ? "Memuat..." : `${totalQuestions} butir`}
-                  </strong>
-                  {!loadingQuestions && aspectCountsText
-                    ? ` (${aspectCountsText})`
-                    : ""}
-                  .
-                </li>
-                <li>
-                  Pilih skala <strong>{scaleScoreRange}</strong> sesuai frekuensi
-                  yang Anda alami dalam 7 hari terakhir.
-                </li>
-                <li>
-                  Sesuai protokol DASS-21, jumlah skor mentah tiap subskala akan{" "}
-                  <strong>dikalikan 2</strong> secara otomatis oleh sistem untuk
-                  menentukan kategori (Normal, Ringan, Sedang, Berat, Sangat
-                  Berat).
-                </li>
-                <li>
-                  Hasil screening bersifat rahasia dan merupakan deteksi awal,
-                  bukan pengganti diagnosis klinis profesional.
-                </li>
-              </ul>
+
+              <div className="space-y-3 text-sm text-slate-600">
+                <div>
+                  <p className="font-semibold text-slate-700">
+                    Total pertanyaan aktif:
+                  </p>
+                  <ul className="mt-1 space-y-1 pl-4">
+                    <li>
+                      -{" "}
+                      <strong>
+                        {loadingQuestions
+                          ? "Memuat..."
+                          : `${totalQuestions} butir`}
+                      </strong>
+                    </li>
+                    {!loadingQuestions && aspectCountsText && (
+                      <li>- Rincian: {aspectCountsText}</li>
+                    )}
+                  </ul>
+                </div>
+
+                <div>
+                  <p className="font-semibold text-slate-700">
+                    Skala penilaian:
+                  </p>
+                  <ul className="mt-1 space-y-1 pl-4">
+                    <li>
+                      - Pilih skala <strong>{scaleScoreRange}</strong> sesuai
+                      frekuensi yang Anda alami dalam 7 hari terakhir.
+                    </li>
+                  </ul>
+                </div>
+
+                <div>
+                  <p className="font-semibold text-slate-700">
+                    Perhitungan skor (protokol DASS-21):
+                  </p>
+                  <ul className="mt-1 space-y-1 pl-4">
+                    <li>
+                      - Jumlah skor mentah tiap subskala otomatis{" "}
+                      <strong>dikalikan 2</strong> oleh sistem.
+                    </li>
+                    <li>
+                      - Kategori hasil: Normal, Ringan, Sedang, Berat, dan
+                      Sangat Berat.
+                    </li>
+                  </ul>
+                </div>
+
+                <div>
+                  <p className="font-semibold text-slate-700">
+                    Kerahasiaan &amp; catatan:
+                  </p>
+                  <ul className="mt-1 space-y-1 pl-4">
+                    <li>
+                      - Hasil screening bersifat rahasia dan merupakan deteksi
+                      awal, bukan pengganti diagnosis klinis profesional.
+                    </li>
+                  </ul>
+                </div>
+              </div>
             </div>
 
             {errorMsg && (
