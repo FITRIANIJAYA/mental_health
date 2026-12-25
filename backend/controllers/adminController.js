@@ -144,9 +144,7 @@ async function getSummary(req, res) {
       Question.count({ where: { isActive: true } }),
       ScreeningResult.count({
         where: {
-          level: {
-            [Op.in]: ["moderate", "severe", "extremely_severe"],
-          },
+          level: "extremely_severe",
         },
       }),
       ScreeningResult.findAll({
@@ -2142,7 +2140,7 @@ async function getStudentsMonitoring(req, res) {
       resultsByUser.get(r.userId).push(r);
     }
 
-    const highRiskLevels = new Set(["moderate", "severe", "extremely_severe"]);
+    const highRiskLevels = new Set(["extremely_severe"]);
     let highRiskStudentsCount = 0;
     let totalScreenings = 0;
 

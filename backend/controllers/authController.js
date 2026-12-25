@@ -402,12 +402,16 @@ async function changePassword(req, res) {
 
 /**
  * PUT /api/auth/profile
- * Memungkinkan pengguna yang sedang login memperbarui profil sendiri (nama, WhatsApp,
- * dan fakultas). Khusus role `mahasiswa`, fakultas wajib valid di tabel `faculties`.
+ * Memungkinkan pengguna yang sedang login memperbarui profil sendiri (nama, email,
+ * WhatsApp, dan fakultas). Khusus role `mahasiswa`, fakultas wajib valid di tabel `faculties`.
  */
 async function updateProfile(req, res) {
   try {
     const cleanName = String(req.body?.name || "").trim();
+    const hasEmailInput = req.body?.email !== undefined;
+    const cleanEmail = hasEmailInput
+      ? String(req.body?.email || "").trim().toLowerCase()
+      : "";
     const cleanFaculty = String(req.body?.faculty || "").trim();
     const hasWhatsappInput = req.body?.whatsapp !== undefined;
 
@@ -418,12 +422,37 @@ async function updateProfile(req, res) {
       });
     }
 
+    if (hasEmailInput && (!cleanEmail || !EMAIL_REGEX.test(cleanEmail))) {
+      return res.status(400).json({
+        success: false,
+        message: "Masukkan alamat email yang valid.",
+      });
+    }
+
     const user = await User.findByPk(req.user.id);
     if (!user) {
       return res.status(404).json({
         success: false,
         message: "Pengguna tidak ditemukan.",
       });
+    }
+
+    let emailChanged = false;
+    if (hasEmailInput && cleanEmail !== user.email) {
+      const existingEmail = await User.findOne({
+        where: {
+          email: cleanEmail,
+          id: { [Op.ne]: user.id },
+        },
+      });
+      if (existingEmail) {
+        return res.status(409).json({
+          success: false,
+          message: "Alamat email tersebut sudah digunakan oleh akun lain.",
+        });
+      }
+      user.email = cleanEmail;
+      emailChanged = true;
     }
 
     if (hasWhatsappInput) {
@@ -469,23 +498,33 @@ async function updateProfile(req, res) {
 
     await user.save();
 
+    // Terbitkan token JWT baru bila email berubah agar payload token tetap sinkron
+    const freshToken = emailChanged ? signUserToken(user) : null;
+
     await recordAuditLog({
       req,
       userId: user.id,
       action: "UPDATE_PROFILE",
       entityType: "User",
       entityId: user.id,
-      details: { name: user.name, faculty: user.faculty },
+      details: { name: user.name, email: user.email, faculty: user.faculty },
     });
 
     return res.status(200).json({
       success: true,
       message: "Profil berhasil diperbarui.",
       data: {
+        ...(freshToken ? { token: freshToken } : {}),
         user: sanitizeUser(user),
       },
     });
   } catch (error) {
+    if (error.name === "SequelizeUniqueConstraintError") {
+      return res.status(409).json({
+        success: false,
+        message: "Alamat email tersebut sudah digunakan oleh akun lain.",
+      });
+    }
     console.error("Error updateProfile:", error);
     return res.status(500).json({
       success: false,

@@ -126,10 +126,13 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Handler perbarui profil: menyimpan perubahan nama, WhatsApp, dan fakultas/unit
+  // Handler perbarui profil: menyimpan perubahan nama, email, WhatsApp, dan fakultas/unit
   const updateProfile = async (profilePayload) => {
     try {
       const payload = await authService.updateProfile(profilePayload);
+      if (payload?.token) {
+        setToken(payload.token);
+      }
       if (payload?.user) {
         setUser(payload.user);
       }

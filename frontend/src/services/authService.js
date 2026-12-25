@@ -81,20 +81,25 @@ const authService = {
   },
 
   /**
-   * Memperbarui data profil pengguna aktif (nama, fakultas/unit, dan WhatsApp).
+   * Memperbarui data profil pengguna aktif (nama, email, fakultas/unit, dan WhatsApp).
    */
-  async updateProfile({ name, faculty, whatsapp }) {
+  async updateProfile({ name, email, faculty, whatsapp }) {
     const response = await api.put("/auth/profile", {
       name,
+      email,
       faculty,
       whatsapp,
     });
     const payload = response.data?.data || response.data;
+    if (payload?.token) {
+      localStorage.setItem(TOKEN_KEY, payload.token);
+    }
     if (payload?.user) {
       localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
     }
     return {
       message: response.data?.message || "Profil berhasil diperbarui.",
+      token: payload?.token,
       user: payload?.user,
     };
   },

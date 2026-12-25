@@ -32,6 +32,7 @@ import {
   getCategoryBadgeClass,
   interpretSubscale,
 } from "../../utils/calculateScore";
+import { downloadCsv } from "../../utils/exportCsv";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import ConfirmModal from "../../components/ConfirmModal";
@@ -330,6 +331,31 @@ const RiwayatScreeningPage = () => {
   // Membalik urutan riwayat (terbaru di atas) khusus untuk ditampilkan di tabel riwayat
   const reversedHistory = useMemo(() => [...history].reverse(), [history]);
 
+  // Handler ekspor seluruh riwayat screening pribadi mahasiswa ke file CSV
+  const handleExportHistoryCsv = () => {
+    if (history.length === 0) return;
+    const headers = [
+      "No",
+      "Tanggal Screening",
+      "Depresi",
+      "Kecemasan",
+      "Stres",
+      "Total Skor",
+      "Kategori",
+    ];
+    const rows = reversedHistory.map((item, idx) => [
+      idx + 1,
+      formatIndonesianDate(item.createdAt, true),
+      item.subScores?.Depresi ?? 0,
+      item.subScores?.Kecemasan ?? 0,
+      item.subScores?.Stres ?? 0,
+      item.totalScore ?? 0,
+      item.category || "Normal",
+    ]);
+    const dateTag = new Date().toISOString().slice(0, 10);
+    downloadCsv(`riwayat-screening-dass21-${dateTag}.csv`, headers, rows);
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar />
@@ -451,6 +477,15 @@ const RiwayatScreeningPage = () => {
                   </button>
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={handleExportHistoryCsv}
+                disabled={history.length === 0}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 transition cursor-pointer"
+              >
+                Unduh Riwayat (CSV)
+              </button>
 
               <Link
                 to="/mahasiswa/screening"

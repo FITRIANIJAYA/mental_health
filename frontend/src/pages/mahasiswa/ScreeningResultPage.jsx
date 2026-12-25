@@ -15,7 +15,7 @@
  * ============================================================================
  */
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
   Chart as ChartJS,
@@ -35,6 +35,7 @@ import {
   getCategoryBadgeClass,
   interpretSubscale,
 } from "../../utils/calculateScore";
+import { downloadScreeningReportHtml } from "../../utils/exportCsv";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 
@@ -63,6 +64,9 @@ const ScreeningResultPage = () => {
       (!paramResultId ||
         String(stateResult._id || stateResult.id) === String(paramResultId))
   );
+
+  // Referensi instance Chart.js Spider Chart untuk diekspor saat pengguna mengunduh hasil
+  const chartRef = useRef(null);
 
   // State utama: detail hasil screening, tabel norma DASS-21, dan status loading
   const [result, setResult] = useState(stateMatchesParam ? stateResult : null);
@@ -265,6 +269,43 @@ const ScreeningResultPage = () => {
 
   const theme = getResultTheme(result?.category);
 
+  // Handler untuk mengunduh laporan hasil screening DASS-21 secara langsung ke perangkat pengguna
+  const handleDownloadResult = () => {
+    if (!result) return;
+    const chartImageDataUrl =
+      typeof chartRef.current?.toBase64Image === "function"
+        ? chartRef.current.toBase64Image()
+        : "";
+    const subscaleDetails = Object.entries(result.subScores || {}).map(
+      ([aspect, score]) => ({
+        aspect,
+        score,
+        rawScore: result.rawSubScores?.[aspect],
+        category:
+          result.subCategories?.[aspect] ||
+          interpretSubscale(aspect, score).label,
+      })
+    );
+    const idTag = String(user?.nim || user?.name || "mahasiswa")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-");
+    const dateTag = new Date(result.createdAt || Date.now())
+      .toISOString()
+      .slice(0, 10);
+
+    downloadScreeningReportHtml({
+      filename: `hasil-screening-dass21-${idTag}-${dateTag}.html`,
+      user,
+      result,
+      formattedDate: result.createdAt
+        ? formatIndonesianDate(result.createdAt, true)
+        : "Baru saja",
+      normTable,
+      subscaleDetails,
+      chartImageDataUrl,
+    });
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar />
@@ -308,30 +349,52 @@ const ScreeningResultPage = () => {
           >
             {/* Header Hasil */}
             <div className="text-center border-b border-slate-100 pb-6 mb-6">
-              <div className="flex items-center justify-between mb-3 no-print">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3 no-print">
                 <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
                   Hasil Kalkulasi DASS-21
                 </span>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer"
-                >
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadResult}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 shadow-2xs transition cursor-pointer"
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
-                    />
-                  </svg>
-                  <span>Cetak / Simpan PDF</span>
-                </button>
+                    <svg
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                      />
+                    </svg>
+                    <span>Unduh Hasil</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer"
+                  >
+                    <svg
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+                      />
+                    </svg>
+                    <span>Cetak / Simpan PDF</span>
+                  </button>
+                </div>
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-800">
                 Ringkasan Hasil Screening DASS-21
@@ -360,7 +423,7 @@ const ScreeningResultPage = () => {
 
                 <div className="bg-slate-50 rounded-2xl border border-slate-200/70 p-4 mb-4">
                   <div className="h-64 w-full max-w-md mx-auto">
-                    <Radar data={spiderData} options={spiderOptions} />
+                    <Radar ref={chartRef} data={spiderData} options={spiderOptions} />
                   </div>
                 </div>
 

@@ -118,9 +118,9 @@ const DashboardKemahasiswaan = () => {
 
           <div className="stat-card bg-white rounded-2xl border border-slate-200/70 p-5 pl-6 shadow-xs">
             <p className="text-xs font-medium text-slate-500 mb-1">
-              Perlu Perhatian (Sedang–Sangat Berat)
+              Perlu Perhatian (Sangat Berat)
             </p>
-            <p className="text-2xl font-bold text-amber-600">
+            <p className="text-2xl font-bold text-rose-600">
               {loading ? "-" : summary.highRiskCount}
             </p>
           </div>

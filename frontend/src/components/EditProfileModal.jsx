@@ -15,6 +15,7 @@ const EditProfileModal = ({ isOpen, onClose }) => {
   const { user, updateProfile } = useAuth();
   // State draft perubahan profil (null berarti masih memakai nilai bawaan dari `user`)
   const [name, setName] = useState(null);
+  const [email, setEmail] = useState(null);
   const [whatsapp, setWhatsapp] = useState(null);
   const [faculty, setFaculty] = useState(null);
   // Daftar fakultas aktif untuk dropdown pilihan khusus peran mahasiswa
@@ -48,12 +49,14 @@ const EditProfileModal = ({ isOpen, onClose }) => {
 
   // Nilai aktif input: gunakan draft pengguna jika sudah diubah, atau fallback ke data `user`
   const currentName = name !== null ? name : user?.name || "";
+  const currentEmail = email !== null ? email : user?.email || "";
   const currentWhatsapp = whatsapp !== null ? whatsapp : user?.whatsapp || "";
   const currentFaculty = faculty !== null ? faculty : user?.faculty || "";
 
   // Reset state draft & pesan umpan balik saat modal ditutup
   const handleClose = () => {
     setName(null);
+    setEmail(null);
     setWhatsapp(null);
     setFaculty(null);
     setErrorMsg("");
@@ -61,18 +64,24 @@ const EditProfileModal = ({ isOpen, onClose }) => {
     onClose();
   };
 
-  // Validasi panjang nama, format nomor WhatsApp, & fakultas lalu kirim pembaruan profil ke API
+  // Validasi panjang nama, format email, nomor WhatsApp, & fakultas lalu kirim pembaruan profil ke API
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
     setSuccessMsg("");
 
     const finalName = currentName.trim();
+    const finalEmail = currentEmail.trim().toLowerCase();
     const finalWhatsapp = currentWhatsapp.trim();
     const finalFaculty = currentFaculty.trim();
 
     if (finalName.length < 2 || finalName.length > 120) {
       setErrorMsg("Nama lengkap harus terdiri dari 2 hingga 120 karakter.");
+      return;
+    }
+
+    if (!finalEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(finalEmail)) {
+      setErrorMsg("Masukkan alamat email yang valid.");
       return;
     }
 
@@ -99,6 +108,7 @@ const EditProfileModal = ({ isOpen, onClose }) => {
     setIsSubmitting(true);
     const result = await updateProfile({
       name: finalName,
+      email: finalEmail,
       whatsapp: finalWhatsapp,
       faculty: finalFaculty,
     });
@@ -137,16 +147,13 @@ const EditProfileModal = ({ isOpen, onClose }) => {
           </button>
         </div>
 
-        <div className="mb-4 p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs text-slate-500 space-y-0.5">
-          <p>
-            <strong>Email:</strong> {user?.email || "-"}
-          </p>
-          {user?.nim && (
+        {user?.nim && (
+          <div className="mb-4 p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs text-slate-500">
             <p>
               <strong>NIM:</strong> {user.nim}
             </p>
-          )}
-        </div>
+          </div>
+        )}
 
         {successMsg && (
           <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs sm:text-sm">
@@ -169,6 +176,20 @@ const EditProfileModal = ({ isOpen, onClose }) => {
               required
               value={currentName}
               onChange={(e) => setName(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Alamat Email
+            </label>
+            <input
+              type="email"
+              required
+              value={currentEmail}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="nama@email.com"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500"
             />
           </div>

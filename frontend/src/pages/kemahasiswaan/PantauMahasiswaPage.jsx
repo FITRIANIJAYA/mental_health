@@ -54,9 +54,9 @@ ChartJS.register(
   Legend
 );
 
-// Label 3 sumbu aspek DASS-21 pada Radar Chart dan daftar kode level risiko tinggi
+// Label 3 sumbu aspek DASS-21 pada Radar Chart dan daftar kode level risiko sangat berat
 const RADAR_LABELS = ["Depresi", "Kecemasan", "Stres"];
-const HIGH_RISK_LEVELS = new Set(["moderate", "severe", "extremely_severe"]);
+const HIGH_RISK_LEVELS = new Set(["extremely_severe"]);
 
 const PantauMahasiswaPage = () => {
   // State daftar mahasiswa sudah tes, statistik ringkasan, opsi fakultas, filter, paginasi, & notifikasi
@@ -431,15 +431,15 @@ const PantauMahasiswaPage = () => {
           </div>
           <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
             <p className="text-xs font-medium text-slate-500 mb-1">
-              Perlu Perhatian (Sedang–Sangat Berat)
+              Perlu Perhatian (Sangat Berat)
             </p>
-            <p className="text-2xl font-bold text-amber-600">
+            <p className="text-2xl font-bold text-rose-600">
               {loading ? "-" : summary.highRiskStudentsCount}
             </p>
           </div>
           <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
             <p className="text-xs font-medium text-slate-500 mb-1">
-              Normal / Ringan
+              Normal – Berat
             </p>
             <p className="text-2xl font-bold text-emerald-600">
               {loading ? "-" : summary.normalMildStudentsCount}
@@ -509,8 +509,8 @@ const PantauMahasiswaPage = () => {
                 className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
               >
                 <option value="ALL">Semua Hasil</option>
-                <option value="HIGH_RISK">Perlu Perhatian (Sedang–Sangat Berat)</option>
-                <option value="NORMAL_MILD">Normal / Ringan</option>
+                <option value="HIGH_RISK">Perlu Perhatian (Sangat Berat)</option>
+                <option value="NORMAL_MILD">Normal – Berat</option>
               </select>
               <select
                 value={followUpFilter}
