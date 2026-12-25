@@ -14,8 +14,9 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
-import adminService from "../../services/adminService";
-import SidebarAdmin from "../../components/SidebarAdmin";
+import kemahasiswaanService from "../../services/kemahasiswaanService";
+import SidebarKemahasiswaan from "../../components/SidebarKemahasiswaan";
+import ConfirmModal from "../../components/ConfirmModal";
 
 const KelolaPertanyaanPage = () => {
   const [questions, setQuestions] = useState([]); // Daftar seluruh pertanyaan dari backend
@@ -32,16 +33,19 @@ const KelolaPertanyaanPage = () => {
     text: "",
     category: "Stres",
     order: 1,
+    weight: 1,
     isActive: true,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Fungsi untuk memuat ulang daftar pertanyaan dari server (dipakai setelah simpan/ubah)
   const fetchQuestions = async () => {
     setLoading(true);
     setErrorMsg("");
     try {
-      const data = await adminService.getQuestions();
+      const data = await kemahasiswaanService.getQuestions();
       setQuestions(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("Gagal memuat daftar pertanyaan:", error);
@@ -57,7 +61,7 @@ const KelolaPertanyaanPage = () => {
     let isMounted = true;
     const loadInitialQuestions = async () => {
       try {
-        const data = await adminService.getQuestions();
+        const data = await kemahasiswaanService.getQuestions();
         if (isMounted) {
           setQuestions(Array.isArray(data) ? data : []);
         }
@@ -102,6 +106,7 @@ const KelolaPertanyaanPage = () => {
       text: "",
       category: "Stres",
       order: questions.length + 1,
+      weight: 1,
       isActive: true,
     });
     setIsModalOpen(true);
@@ -114,6 +119,7 @@ const KelolaPertanyaanPage = () => {
       text: question.text || question.questionText || "",
       category: question.category || "Stres",
       order: question.order ?? 1,
+      weight: question.weight ?? 1,
       isActive: question.isActive !== undefined ? question.isActive : true,
     });
     setIsModalOpen(true);
@@ -149,14 +155,15 @@ const KelolaPertanyaanPage = () => {
         text: formData.text.trim(),
         category: formData.category,
         order: Number(formData.order) || 1,
+        weight: Number(formData.weight) || 1,
         isActive: formData.isActive,
       };
 
       if (editingId) {
-        await adminService.updateQuestion(editingId, payload);
+        await kemahasiswaanService.updateQuestion(editingId, payload);
         setSuccessMsg("Pertanyaan kuesioner berhasil diperbarui.");
       } else {
-        await adminService.createQuestion(payload);
+        await kemahasiswaanService.createQuestion(payload);
         setSuccessMsg("Pertanyaan kuesioner baru berhasil ditambahkan.");
       }
 
@@ -181,7 +188,7 @@ const KelolaPertanyaanPage = () => {
     setSuccessMsg("");
 
     try {
-      await adminService.updateQuestion(qId, {
+      await kemahasiswaanService.updateQuestion(qId, {
         text: question.text || question.questionText,
         category: question.category,
         order: question.order,
@@ -201,39 +208,41 @@ const KelolaPertanyaanPage = () => {
     }
   };
 
-  // Hapus Pertanyaan (Delete)
-  const handleDeleteQuestion = async (id) => {
-    const confirmed = window.confirm(
-      "Apakah Anda yakin ingin menghapus pertanyaan ini dari kuesioner screening?"
-    );
-    if (!confirmed) return;
+  // Hapus Pertanyaan melalui ConfirmModal
+  const handleConfirmDeleteQuestion = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget._id || deleteTarget.id;
 
+    setIsDeleting(true);
     setErrorMsg("");
     setSuccessMsg("");
 
     try {
-      await adminService.deleteQuestion(id);
+      await kemahasiswaanService.deleteQuestion(id);
       setSuccessMsg("Pertanyaan berhasil dihapus.");
       setQuestions((prev) => prev.filter((q) => (q._id || q.id) !== id));
+      setDeleteTarget(null);
     } catch (error) {
       console.error("Gagal menghapus pertanyaan:", error);
       setErrorMsg(
         error.response?.data?.message ||
           "Gagal menghapus pertanyaan. Silakan coba lagi."
       );
+      setDeleteTarget(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50">
-      <SidebarAdmin />
+      <SidebarKemahasiswaan />
 
       <main className="flex-1 p-6 lg:p-10 max-w-7xl w-full mx-auto">
-        {/* Header & Tombol Kembali ke Dashboard Admin (Sesuai Flowchart) */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>
             <span className="inline-block text-xs font-semibold uppercase tracking-wider text-sky-600 mb-1">
-              Menu Pengelola
+              Unit Kemahasiswaan
             </span>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-800">
               Kelola Pertanyaan Kuesioner
@@ -246,11 +255,11 @@ const KelolaPertanyaanPage = () => {
 
           <div className="flex flex-wrap items-center gap-3">
             <Link
-              to="/admin/dashboard"
+              to="/kemahasiswaan/dashboard"
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 shadow-2xs transition"
             >
               <span>&larr;</span>
-              <span>Dashboard Admin</span>
+              <span>Dashboard Kemahasiswaan</span>
             </Link>
 
             <button
@@ -391,7 +400,7 @@ const KelolaPertanyaanPage = () => {
                             Edit
                           </button>
                           <button
-                            onClick={() => handleDeleteQuestion(qId)}
+                            onClick={() => setDeleteTarget(q)}
                             className="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 transition cursor-pointer"
                           >
                             Hapus
@@ -445,7 +454,7 @@ const KelolaPertanyaanPage = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label
                     htmlFor="category"
@@ -480,6 +489,26 @@ const KelolaPertanyaanPage = () => {
                     type="number"
                     min={1}
                     value={formData.order}
+                    onChange={handleChange}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="weight"
+                    className="block text-sm font-medium text-slate-700 mb-1.5"
+                  >
+                    Bobot Skor
+                  </label>
+                  <input
+                    id="weight"
+                    name="weight"
+                    type="number"
+                    step="0.5"
+                    min={0.5}
+                    max={10}
+                    value={formData.weight}
                     onChange={handleChange}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
@@ -523,6 +552,17 @@ const KelolaPertanyaanPage = () => {
           </div>
         </div>
       )}
+
+      {/* MODAL KONFIRMASI HAPUS PERTANYAAN */}
+      <ConfirmModal
+        isOpen={!!deleteTarget}
+        title="Hapus Pertanyaan Kuesioner?"
+        message={`Pertanyaan "${deleteTarget?.text || ""}" akan dihapus dari daftar kuesioner aktif.`}
+        confirmLabel="Ya, Hapus Pertanyaan"
+        loading={isDeleting}
+        onConfirm={handleConfirmDeleteQuestion}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

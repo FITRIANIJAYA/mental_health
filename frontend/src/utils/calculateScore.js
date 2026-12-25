@@ -155,7 +155,7 @@ export function calculateScreeningScore(questions = [], answers = []) {
 
   let rawTotal = 0;
   const rawSubScores = {};
-  const subCounts = {};
+  const subMaxRaw = {};
 
   questions.forEach((q) => {
     const qId = String(q._id ?? q.id ?? "");
@@ -167,26 +167,28 @@ export function calculateScreeningScore(questions = [], answers = []) {
 
     const aspectKey = q.category ? String(q.category).trim() : "Umum";
     rawSubScores[aspectKey] = (rawSubScores[aspectKey] || 0) + weightedScore;
-    subCounts[aspectKey] = (subCounts[aspectKey] || 0) + 1;
+    subMaxRaw[aspectKey] = (subMaxRaw[aspectKey] || 0) + 3 * weight;
   });
 
-  // Konversi resmi DASS-21: setiap subskala dikalikan 2
-  // (Jika admin menambah/mengurangi butir dari 7 soal standar, otomatis dinormalisasi ke skala 7x2)
+  // Konversi resmi DASS-21 (0–42 per subskala, konsisten dengan backend)
   const subScores = {};
   const subCategories = {};
   let highestMatch = null;
+  let totalScore = 0;
+  let maxScore = 0;
 
   Object.entries(rawSubScores).forEach(([aspect, sum]) => {
-    const count = subCounts[aspect] || 1;
+    const maxRawForAspect = subMaxRaw[aspect] || 21;
     const isDassAspect = ["depresi", "kecemasan", "stres"].includes(
       aspect.toLowerCase()
     );
-    const scaled =
-      isDassAspect && count !== 7
-        ? Math.round((sum / count) * 7 * 2)
-        : sum * 2;
+    const scaled = isDassAspect
+      ? Math.round((sum / maxRawForAspect) * 42)
+      : Math.round(sum * 2);
 
     subScores[aspect] = scaled;
+    totalScore += scaled;
+    maxScore += isDassAspect ? 42 : Math.round(maxRawForAspect * 2);
 
     const match = interpretSubscale(aspect, scaled);
     subCategories[aspect] = match.label;
@@ -196,8 +198,6 @@ export function calculateScreeningScore(questions = [], answers = []) {
     }
   });
 
-  const totalScore = rawTotal * 2;
-  const maxScore = questions.length * 3 * 2;
   const overall = highestMatch
     ? {
         category: highestMatch.label,
@@ -207,7 +207,7 @@ export function calculateScreeningScore(questions = [], answers = []) {
     : interpretScore(totalScore);
 
   return {
-    rawTotalScore: rawTotal,
+    rawTotalScore: Math.round(rawTotal),
     totalScore,
     maxScore,
     rawSubScores,

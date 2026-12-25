@@ -1,10 +1,14 @@
 /**
  * ============================================================================
  * FILE: backend/routes/adminRoutes.js
- * FUNGSI: Daftar endpoint (rute URL) untuk panel pengelola (`/api/admin`).
+ * FUNGSI: Daftar endpoint khusus Administrator Sistem (`/api/admin`).
  *
- * Seluruh rute di file ini hanya dapat diakses oleh pengguna yang sudah login
- * DAN memiliki peran (role) "admin".
+ * Hak akses strictly `roleMiddleware(["admin"])`:
+ * - Ringkasan tata kelola sistem (akun, fakultas, aktivitas keamanan).
+ * - CRUD Akun Pengguna (`users`: Mahasiswa, Unit Kemahasiswaan, Admin).
+ * - CRUD Master Data Fakultas (`faculties`).
+ * - Pemantauan Log Aktivitas & Keamanan (`audit_logs`).
+ * - TIDAK mengelola instrumen psikologis DASS-21 maupun jawaban screening pribadi.
  * ============================================================================
  */
 
@@ -15,17 +19,24 @@ const roleMiddleware = require("../middleware/roleMiddleware");
 
 const router = express.Router();
 
-// Terapkan pemeriksaan token JWT dan role "admin" ke semua rute di bawah ini
 router.use(authMiddleware, roleMiddleware(["admin"]));
 
-// Rute statistik & analitik anonim
-router.get("/summary", adminController.getSummary); // Ringkasan angka utama dashboard admin
-router.get("/analytics", adminController.getAggregateAnalytics); // Data grafik & scatter plot anonim
+// 1. Ringkasan Tata Kelola Sistem (tanpa data klinis screening)
+router.get("/system-summary", adminController.getSystemSummary);
 
-// Rute CRUD (Create, Read, Update, Delete) untuk mengelola bank soal kuesioner
-router.get("/questions", adminController.getQuestions); // Ambil semua soal (aktif & nonaktif)
-router.post("/questions", adminController.createQuestion); // Tambah soal baru
-router.put("/questions/:id", adminController.updateQuestion); // Ubah isi/kategori/status soal
-router.delete("/questions/:id", adminController.deleteQuestion); // Hapus soal berdasarkan ID
+// 2. CRUD Akun Pengguna (`users`: mahasiswa, unit_kemahasiswaan, admin)
+router.get("/users", adminController.getUsers);
+router.post("/users", adminController.createUser);
+router.put("/users/:id", adminController.updateUser);
+router.delete("/users/:id", adminController.deleteUser);
+
+// 3. CRUD Master Data Fakultas (`faculties`)
+router.get("/faculties", adminController.getFaculties);
+router.post("/faculties", adminController.createFaculty);
+router.put("/faculties/:id", adminController.updateFaculty);
+router.delete("/faculties/:id", adminController.deleteFaculty);
+
+// 4. Log Aktivitas & Keamanan (`audit_logs`)
+router.get("/audit-logs", adminController.getAuditLogs);
 
 module.exports = router;

@@ -34,6 +34,7 @@ import {
 } from "../../utils/calculateScore";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
+import ConfirmModal from "../../components/ConfirmModal";
 
 // Registrasi modul Chart.js yang dipakai oleh grafik Radar (Spider Chart)
 ChartJS.register(
@@ -52,6 +53,29 @@ const RiwayatScreeningPage = () => {
   const [compareMode, setCompareMode] = useState("latest_vs_avg"); // Mode perbandingan grafik
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleConfirmDeleteHistory = async () => {
+    if (!deleteTarget) return;
+    const targetId = deleteTarget._id || deleteTarget.id;
+    setIsDeleting(true);
+    setErrorMsg("");
+    try {
+      await screeningService.deleteResultById(targetId);
+      setHistory((prev) =>
+        prev.filter((item) => (item._id || item.id) !== targetId)
+      );
+      setDeleteTarget(null);
+    } catch (error) {
+      setErrorMsg(
+        error.response?.data?.message || "Gagal menghapus riwayat screening."
+      );
+      setDeleteTarget(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   // Mengambil seluruh riwayat screening milik mahasiswa yang sedang login
   useEffect(() => {
@@ -181,6 +205,19 @@ const RiwayatScreeningPage = () => {
     };
   }, [history, compareMode]);
 
+  const radarMaxScale = useMemo(() => {
+    let highest = 42;
+    history.forEach((item) => {
+      RADAR_LABELS.forEach((aspect) => {
+        const val = Number(item?.subScores?.[aspect] ?? 0);
+        if (val > highest) highest = val;
+      });
+      const perAspectMax = Math.round((Number(item?.maxScore) || 126) / 3);
+      if (perAspectMax > highest) highest = perAspectMax;
+    });
+    return Math.ceil(highest / 7) * 7;
+  }, [history]);
+
   const spiderChartOptions = useMemo(
     () => ({
       responsive: true,
@@ -204,7 +241,12 @@ const RiwayatScreeningPage = () => {
             label: (ctx) => {
               const aspect = RADAR_LABELS[ctx.dataIndex];
               const score = ctx.raw;
-              const level = interpretSubscale(aspect, score).label;
+              const latestItem = history[history.length - 1];
+              const dbCat =
+                ctx.datasetIndex === 0
+                  ? latestItem?.subCategories?.[aspect]
+                  : null;
+              const level = dbCat || interpretSubscale(aspect, score).label;
               return `${ctx.dataset.label}: ${score} (${level})`;
             },
           },
@@ -213,9 +255,9 @@ const RiwayatScreeningPage = () => {
       scales: {
         r: {
           min: 0,
-          max: 42,
+          max: radarMaxScale,
           ticks: {
-            stepSize: 7,
+            stepSize: Math.max(7, Math.round(radarMaxScale / 6)),
             color: "#64748b",
             backdropColor: "transparent",
             font: { size: 10 },
@@ -229,7 +271,7 @@ const RiwayatScreeningPage = () => {
         },
       },
     }),
-    []
+    [radarMaxScale, history]
   );
 
   // Statistik ringkas riwayat screening mahasiswa
@@ -462,7 +504,7 @@ const RiwayatScreeningPage = () => {
                             {score}
                             <span className="text-xs font-normal text-slate-400">
                               {" "}
-                              / 42
+                              / {Math.round((Number(stats.latestItem.maxScore) || 126) / 3)}
                             </span>
                           </p>
                         </div>
@@ -529,14 +571,25 @@ const RiwayatScreeningPage = () => {
                           {item.category || "Tercatat"}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
                         <Link
-                          to="/mahasiswa/hasil"
+                          to={
+                            item?._id || item?.id
+                              ? `/mahasiswa/hasil/${item._id || item.id}`
+                              : "/mahasiswa/hasil"
+                          }
                           state={{ result: item }}
-                          className="text-xs font-semibold text-teal-600 hover:underline"
+                          className="inline-block px-2.5 py-1 rounded-lg text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100"
                         >
-                          Lihat Detail
+                          Detail
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(item)}
+                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 cursor-pointer"
+                        >
+                          Hapus
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -548,6 +601,20 @@ const RiwayatScreeningPage = () => {
       </main>
 
       <Footer />
+
+      <ConfirmModal
+        isOpen={!!deleteTarget}
+        title="Hapus Riwayat Screening?"
+        message={`Riwayat screening tanggal ${
+          deleteTarget?.createdAt
+            ? formatIndonesianDate(deleteTarget.createdAt)
+            : "-"
+        } akan dihapus permanen dari akun Anda.`}
+        confirmLabel="Ya, Hapus Riwayat"
+        loading={isDeleting}
+        onConfirm={handleConfirmDeleteHistory}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

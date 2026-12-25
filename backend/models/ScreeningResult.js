@@ -102,10 +102,47 @@ const ScreeningResult = sequelize.define(
       allowNull: false,
       defaultValue: 0,
     },
+    // Status tindak lanjut pendampingan oleh Unit Kemahasiswaan (via WA/Email/konseling)
+    followUpStatus: {
+      type: DataTypes.ENUM(
+        "belum_dihubungi",
+        "sudah_dihubungi",
+        "dalam_pendampingan",
+        "selesai"
+      ),
+      allowNull: false,
+      defaultValue: "belum_dihubungi",
+    },
+    // Catatan singkat konselor Unit Kemahasiswaan (hanya tampil di Unit Kemahasiswaan)
+    followUpNote: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    // Waktu terakhir status tindak lanjut diperbarui
+    followedUpAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    // ID petugas Unit Kemahasiswaan yang terakhir memperbarui tindak lanjut
+    followedUpBy: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: true,
+      references: {
+        model: User,
+        key: "id",
+      },
+      onDelete: "SET NULL",
+    },
   },
   {
     tableName: "screening_results", // Nama tabel fisik di MySQL
     timestamps: true, // Otomatis menyimpan waktu tes (`createdAt`) dan pembaruan (`updatedAt`)
+    indexes: [
+      { name: "idx_sr_created_at", fields: ["createdAt"] },
+      { name: "idx_sr_faculty", fields: ["faculty"] },
+      { name: "idx_sr_level", fields: ["level"] },
+      { name: "idx_sr_followup_status", fields: ["followUpStatus"] },
+    ],
   }
 );
 

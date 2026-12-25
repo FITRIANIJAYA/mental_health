@@ -17,6 +17,7 @@
 
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { getDashboardPathByRole } from "../../utils/roleUtils";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 
@@ -25,12 +26,7 @@ const GuestPage = () => {
 
   // Jika pengguna sudah login, langsung arahkan ke dashboard masing-masing
   if (user) {
-    return (
-      <Navigate
-        to={user.role === "admin" ? "/admin/dashboard" : "/mahasiswa/dashboard"}
-        replace
-      />
-    );
+    return <Navigate to={getDashboardPathByRole(user.role)} replace />;
   }
 
   return (
@@ -39,15 +35,15 @@ const GuestPage = () => {
 
       <main className="flex-grow">
         {/* Hero Section */}
-        <section className="bg-gradient-to-b from-teal-50/90 via-white to-slate-50 border-b border-slate-100">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
-            <div className="max-w-3xl mx-auto text-center">
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 tracking-tight leading-tight mb-6">
+        <section className="hero-banner">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24 grid lg:grid-cols-[7fr_5fr] gap-12 items-center">
+            <div className="text-center lg:text-left">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.1] mb-6">
                 Screening Kesehatan Mental Mahasiswa,{" "}
-                <span className="text-teal-600">Aman &amp; Rahasia</span>
+                <span className="text-teal-200">Aman &amp; Rahasia</span>
               </h1>
 
-              <p className="text-base sm:text-lg text-slate-600 leading-relaxed mb-8">
+              <p className="text-base sm:text-lg text-white/80 leading-relaxed mb-9 max-w-2xl mx-auto lg:mx-0">
                 Lakukan asesmen awal secara mandiri menggunakan instrumen
                 screening psikologis baku (DASS-21) dan lihat profil skor
                 Depresi, Kecemasan, serta Stres Anda secara jelas tanpa khawatir
@@ -55,20 +51,48 @@ const GuestPage = () => {
               </p>
 
               {/* Tombol Aksi Utama menuju Login & Registrasi */}
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+              <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
                 <Link
                   to="/login"
-                  className="w-full sm:w-auto px-8 py-3.5 rounded-xl text-base font-semibold text-white bg-teal-600 hover:bg-teal-700 shadow-sm transition"
+                  className="w-full sm:w-auto text-center px-8 py-3.5 rounded-full text-base font-bold text-teal-900 bg-white hover:bg-teal-50 shadow-sm transition"
                 >
                   Masuk Sekarang
                 </Link>
                 <Link
                   to="/register"
-                  className="w-full sm:w-auto px-8 py-3.5 rounded-xl text-base font-semibold text-teal-700 bg-white hover:bg-teal-50 border border-teal-200 transition"
+                  className="w-full sm:w-auto text-center px-8 py-3.5 rounded-full text-base font-semibold text-white border border-white/35 hover:bg-white/10 transition"
                 >
                   Registrasi Akun Baru
                 </Link>
               </div>
+            </div>
+
+            {/* Ringkasan instrumen */}
+            <div className="hidden lg:block bg-white rounded-3xl p-7 shadow-2xl rotate-1">
+              <p className="text-xs font-bold uppercase tracking-wider !text-teal-600 mb-1">
+                Instrumen DASS-21
+              </p>
+              <p className="text-xl font-bold !text-slate-800 mb-5">
+                Tiga aspek yang diukur
+              </p>
+              <div className="space-y-3">
+                {[
+                  ["Depresi", "Suasana hati dan minat", "bg-sky-500"],
+                  ["Kecemasan", "Rasa cemas dan gejala fisik", "bg-amber-500"],
+                  ["Stres", "Ketegangan dan sulit rileks", "bg-teal-500"],
+                ].map(([name, desc, color]) => (
+                  <div key={name} className="flex items-center gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100">
+                    <span className={`w-2.5 h-10 rounded-full ${color}`} />
+                    <div>
+                      <p className="text-sm font-bold !text-slate-800">{name}</p>
+                      <p className="text-xs !text-slate-500">{desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs !text-slate-400 mt-5">
+                21 pernyataan &bull; berdasarkan 7 hari terakhir
+              </p>
             </div>
           </div>
         </section>
@@ -83,8 +107,8 @@ const GuestPage = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Kartu 1 */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
-              <div className="w-11 h-11 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center mb-4">
+            <div className="card-hover bg-white p-7 rounded-3xl border border-slate-200/70 shadow-xs">
+              <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center mb-4">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
                     strokeLinecap="round"
@@ -105,8 +129,8 @@ const GuestPage = () => {
             </div>
 
             {/* Kartu 2 */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
-              <div className="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mb-4">
+            <div className="card-hover bg-white p-7 rounded-3xl border border-slate-200/70 shadow-xs">
+              <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mb-4">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
                     strokeLinecap="round"
@@ -127,8 +151,8 @@ const GuestPage = () => {
             </div>
 
             {/* Kartu 3 */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
-              <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4">
+            <div className="card-hover bg-white p-7 rounded-3xl border border-slate-200/70 shadow-xs">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
                     strokeLinecap="round"
@@ -139,12 +163,13 @@ const GuestPage = () => {
                 </svg>
               </div>
               <h3 className="text-lg font-bold text-slate-800 mb-2">
-                Privasi &amp; Tanpa Stigma
+                Privasi Terjaga &amp; Pendampingan
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Hasil screening pribadi hanya dapat dilihat oleh Anda. Evaluasi
-                untuk pengelola kampus disajikan dalam bentuk analitik agregat
-                anonim tanpa membuka identitas individu.
+                Data screening dijaga kerahasiaannya dan hanya diakses secara
+                terbatas oleh Anda serta pengelola Layanan Konseling Kampus
+                sesuai persetujuan privasi (Informed Consent) untuk keperluan
+                pendampingan dan pemetaan agregat.
               </p>
             </div>
           </div>
@@ -164,8 +189,8 @@ const GuestPage = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 text-center">
-              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
-                <div className="w-10 h-10 rounded-full bg-teal-600 text-white font-bold flex items-center justify-center mx-auto mb-3">
+              <div className="card-hover p-6 rounded-3xl bg-slate-50 border border-slate-200/60">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-teal-500 to-teal-800 shadow-sm text-white font-bold flex items-center justify-center mx-auto mb-3">
                   1
                 </div>
                 <h3 className="font-semibold text-slate-800 mb-1">
@@ -177,8 +202,8 @@ const GuestPage = () => {
                 </p>
               </div>
 
-              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
-                <div className="w-10 h-10 rounded-full bg-teal-600 text-white font-bold flex items-center justify-center mx-auto mb-3">
+              <div className="card-hover p-6 rounded-3xl bg-slate-50 border border-slate-200/60">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-teal-500 to-teal-800 shadow-sm text-white font-bold flex items-center justify-center mx-auto mb-3">
                   2
                 </div>
                 <h3 className="font-semibold text-slate-800 mb-1">
@@ -190,8 +215,8 @@ const GuestPage = () => {
                 </p>
               </div>
 
-              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
-                <div className="w-10 h-10 rounded-full bg-teal-600 text-white font-bold flex items-center justify-center mx-auto mb-3">
+              <div className="card-hover p-6 rounded-3xl bg-slate-50 border border-slate-200/60">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-teal-500 to-teal-800 shadow-sm text-white font-bold flex items-center justify-center mx-auto mb-3">
                   3
                 </div>
                 <h3 className="font-semibold text-slate-800 mb-1">
@@ -203,8 +228,8 @@ const GuestPage = () => {
                 </p>
               </div>
 
-              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
-                <div className="w-10 h-10 rounded-full bg-teal-600 text-white font-bold flex items-center justify-center mx-auto mb-3">
+              <div className="card-hover p-6 rounded-3xl bg-slate-50 border border-slate-200/60">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-teal-500 to-teal-800 shadow-sm text-white font-bold flex items-center justify-center mx-auto mb-3">
                   4
                 </div>
                 <h3 className="font-semibold text-slate-800 mb-1">

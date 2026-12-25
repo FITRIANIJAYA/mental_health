@@ -3,56 +3,70 @@
  * FILE: frontend/src/context/AuthContext.jsx
  * FUNGSI: Penyimpan state global autentikasi (React Context).
  *
- * Dengan Context ini, seluruh komponen dan halaman di aplikasi dapat dengan
- * mudah mengetahui siapa pengguna yang sedang login (`user`), status login
- * (`isAuthenticated`), serta memanggil fungsi `login()`, `register()`, dan
- * `logout()` melalui custom hook `useAuth()`.
+ * Saat aplikasi dimuat, sesi lokal diverifikasi langsung ke server melalui
+ * `GET /api/auth/me` agar token kedaluwarsa atau yang sudah dicabut otomatis
+ * dibersihkan. Mendukung login, register, changePassword, dan server-side logout.
  * ============================================================================
  */
 
 import { createContext, useContext, useState, useEffect } from "react";
 import authService from "../services/authService";
 
-// Membuat wadah Context untuk data autentikasi
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null); // Data profil pengguna aktif (null jika belum login)
-  const [token, setToken] = useState(authService.getToken()); // Token JWT dari localStorage
-  const [loading, setLoading] = useState(true); // Penanda proses pengecekan sesi awal
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(authService.getToken());
+  const [loading, setLoading] = useState(true);
 
-  // Saat aplikasi pertama kali dibuka / di-refresh, pulihkan sesi login dari localStorage
+  // Verifikasi sesi ke server setiap kali aplikasi dibuka atau di-refresh
   useEffect(() => {
-    const initAuth = () => {
-      try {
-        const storedToken = authService.getToken();
-        const storedUser = authService.getStoredUser();
+    let isMounted = true;
 
-        if (storedToken && storedUser) {
+    const initAuth = async () => {
+      const storedToken = authService.getToken();
+      if (!storedToken) {
+        if (isMounted) setLoading(false);
+        return;
+      }
+
+      try {
+        const verifiedUser = await authService.getCurrentUser();
+        if (isMounted && verifiedUser) {
           setToken(storedToken);
-          setUser(storedUser);
+          setUser(verifiedUser);
+        } else if (isMounted) {
+          authService.clearLocalSession();
+          setToken(null);
+          setUser(null);
         }
       } catch (error) {
-        console.error("Gagal memulihkan sesi autentikasi:", error);
-        authService.logout();
+        console.warn("Sesi tidak valid atau telah berakhir:", error?.message);
+        authService.clearLocalSession();
+        if (isMounted) {
+          setToken(null);
+          setUser(null);
+        }
       } finally {
-        setLoading(false); // Selesai memeriksa sesi awal
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     initAuth();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  // Fungsi Login: kirim kredensial ke authService, lalu simpan token & user ke state global
   const login = async (credentials) => {
     try {
       const payload = await authService.login(credentials);
       setToken(payload.token);
       setUser(payload.user);
-
       return { success: true, user: payload.user };
     } catch (error) {
-      // Ambil pesan error paling jelas dari respons server atau objek Error
       const message =
         error.response?.data?.message ||
         error.message ||
@@ -61,13 +75,13 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Fungsi Registrasi: mendaftarkan akun mahasiswa baru (jika berhasil, diarahkan ke Login)
   const register = async (formData) => {
     try {
       const payload = await authService.register(formData);
       return {
         success: true,
-        message: payload?.message || "Registrasi berhasil! Silakan masuk ke akun Anda.",
+        message:
+          payload?.message || "Registrasi berhasil! Silakan masuk ke akun Anda.",
       };
     } catch (error) {
       const message =
@@ -78,9 +92,49 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Fungsi Logout: hapus token & user dari localStorage serta kosongkan state global
-  const logout = () => {
-    authService.logout();
+  const changePassword = async (passwordPayload) => {
+    try {
+      const payload = await authService.changePassword(passwordPayload);
+      if (payload?.token) {
+        setToken(payload.token);
+      }
+      if (payload?.user) {
+        setUser(payload.user);
+      }
+      return {
+        success: true,
+        message: payload?.message || "Kata sandi berhasil diperbarui.",
+      };
+    } catch (error) {
+      const message =
+        error.response?.data?.message ||
+        error.message ||
+        "Gagal mengubah kata sandi. Periksa kata sandi saat ini.";
+      return { success: false, message };
+    }
+  };
+
+  const updateProfile = async (profilePayload) => {
+    try {
+      const payload = await authService.updateProfile(profilePayload);
+      if (payload?.user) {
+        setUser(payload.user);
+      }
+      return {
+        success: true,
+        message: payload?.message || "Profil berhasil diperbarui.",
+      };
+    } catch (error) {
+      const message =
+        error.response?.data?.message ||
+        error.message ||
+        "Gagal memperbarui profil.";
+      return { success: false, message };
+    }
+  };
+
+  const logout = async () => {
+    await authService.logout();
     setToken(null);
     setUser(null);
   };
@@ -91,9 +145,11 @@ export const AuthProvider = ({ children }) => {
         user,
         token,
         loading,
-        isAuthenticated: !!user, // Bernilai true jika objek user tersedia
+        isAuthenticated: !!user,
         login,
         register,
+        changePassword,
+        updateProfile,
         logout,
       }}
     >
@@ -102,7 +158,6 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
-// Custom hook `useAuth()` agar komponen cukup memanggil `const { user, logout } = useAuth();`
 // eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext);

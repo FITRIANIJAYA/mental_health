@@ -14,17 +14,22 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { getDashboardPathByRole } from "../utils/roleUtils";
 import BrandLogo from "./BrandLogo";
+import ChangePasswordModal from "./ChangePasswordModal";
+import EditProfileModal from "./EditProfileModal";
 
 const Navbar = () => {
   const { user, logout } = useAuth(); // Ambil info pengguna & fungsi logout dari AuthContext
   const location = useLocation(); // Untuk mendeteksi URL halaman yang sedang aktif
   const navigate = useNavigate(); // Untuk mengarahkan halaman secara programatis
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false); // State buka/tutup menu HP
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
-  // Fungsi Logout sesuai alur flowchart -> akhiri sesi & kembali ke Halaman Guest ("/")
-  const handleLogout = () => {
-    logout();
+  // Fungsi Logout sesuai alur flowchart -> akhiri sesi di server & kembali ke Halaman Guest ("/")
+  const handleLogout = async () => {
+    await logout();
     setIsMobileMenuOpen(false);
     navigate("/", { replace: true });
   };
@@ -32,23 +37,17 @@ const Navbar = () => {
   // Helper untuk memberi sorotan warna hijau-teal pada tautan menu yang sedang aktif
   const isActive = (path) =>
     location.pathname === path
-      ? "text-teal-700 font-semibold bg-teal-50"
-      : "text-slate-600 hover:text-teal-600 hover:bg-slate-50";
+      ? "text-teal-800 font-semibold bg-teal-100/70"
+      : "text-slate-600 hover:text-teal-700 hover:bg-slate-100/80";
 
   return (
-    <nav className="bg-white border-b border-slate-200 sticky top-0 z-50">
+    <nav className="glass-nav border-b border-slate-200/70 sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16 items-center">
           {/* Logo & Nama Aplikasi */}
           <div className="flex items-center">
             <Link
-              to={
-                !user
-                  ? "/"
-                  : user.role === "admin"
-                    ? "/admin/dashboard"
-                    : "/mahasiswa/dashboard"
-              }
+              to={!user ? "/" : getDashboardPathByRole(user.role)}
               className="flex items-center gap-2.5"
             >
               <BrandLogo size="md" />
@@ -70,19 +69,19 @@ const Navbar = () => {
               <>
                 <Link
                   to="/"
-                  className={`px-3 py-2 rounded-lg text-sm transition ${isActive("/")}`}
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive("/")}`}
                 >
                   Beranda
                 </Link>
                 <Link
                   to="/login"
-                  className="px-4 py-2 rounded-lg text-sm font-medium text-teal-700 hover:bg-teal-50 transition"
+                  className="px-4 py-2 rounded-full text-sm font-medium text-teal-700 hover:bg-teal-50 transition"
                 >
                   Masuk
                 </Link>
                 <Link
                   to="/register"
-                  className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-teal-600 hover:bg-teal-700 shadow-sm transition"
+                  className="px-4 py-2 rounded-full text-sm font-medium text-white bg-teal-600 hover:bg-teal-700 shadow-sm transition"
                 >
                   Registrasi
                 </Link>
@@ -94,7 +93,7 @@ const Navbar = () => {
               <>
                 <Link
                   to="/mahasiswa/dashboard"
-                  className={`px-3 py-2 rounded-lg text-sm transition ${isActive(
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive(
                     "/mahasiswa/dashboard"
                   )}`}
                 >
@@ -102,7 +101,7 @@ const Navbar = () => {
                 </Link>
                 <Link
                   to="/mahasiswa/screening"
-                  className={`px-3 py-2 rounded-lg text-sm transition ${isActive(
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive(
                     "/mahasiswa/screening"
                   )}`}
                 >
@@ -110,7 +109,7 @@ const Navbar = () => {
                 </Link>
                 <Link
                   to="/mahasiswa/riwayat"
-                  className={`px-3 py-2 rounded-lg text-sm transition ${isActive(
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive(
                     "/mahasiswa/riwayat"
                   )}`}
                 >
@@ -120,50 +119,100 @@ const Navbar = () => {
                 <div className="h-5 w-px bg-slate-200 mx-2" />
 
                 <button
+                  onClick={() => setIsProfileModalOpen(true)}
+                  className="px-3 py-2 rounded-full text-sm font-medium text-slate-600 hover:text-teal-700 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  Edit Profil
+                </button>
+                <button
+                  onClick={() => setIsPasswordModalOpen(true)}
+                  className="px-3 py-2 rounded-full text-sm font-medium text-slate-600 hover:text-teal-700 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  Ubah Sandi
+                </button>
+                <button
                   onClick={handleLogout}
-                  className="px-4 py-2 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50 border border-rose-200 transition cursor-pointer"
+                  className="px-4 py-2 rounded-full text-sm font-medium text-rose-600 hover:bg-rose-50 border border-rose-200 transition cursor-pointer"
                 >
                   Logout
                 </button>
               </>
             )}
 
-            {/* 3. MODE ADMIN */}
+            {/* 3. MODE UNIT KEMAHASISWAAN */}
+            {user && user.role === "unit_kemahasiswaan" && (
+              <>
+                <Link
+                  to="/kemahasiswaan/dashboard"
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive(
+                    "/kemahasiswaan/dashboard"
+                  )}`}
+                >
+                  Dashboard Kemahasiswaan
+                </Link>
+                <Link
+                  to="/kemahasiswaan/analitik"
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive(
+                    "/kemahasiswaan/analitik"
+                  )}`}
+                >
+                  Analitik
+                </Link>
+                <Link
+                  to="/kemahasiswaan/mahasiswa"
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive(
+                    "/kemahasiswaan/mahasiswa"
+                  )}`}
+                >
+                  Mahasiswa
+                </Link>
+                <Link
+                  to="/kemahasiswaan/pengaturan-dass"
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive(
+                    "/kemahasiswaan/pengaturan-dass"
+                  )}`}
+                >
+                  DASS-21
+                </Link>
+                <button
+                  onClick={handleLogout}
+                  className="px-4 py-2 rounded-full text-sm font-medium text-rose-600 hover:bg-rose-50 border border-rose-200 transition cursor-pointer"
+                >
+                  Logout
+                </button>
+              </>
+            )}
+
+            {/* 4. MODE ADMIN SISTEM */}
             {user && user.role === "admin" && (
               <>
                 <Link
                   to="/admin/dashboard"
-                  className={`px-3 py-2 rounded-lg text-sm transition ${isActive(
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive(
                     "/admin/dashboard"
                   )}`}
                 >
                   Dashboard Admin
                 </Link>
                 <Link
-                  to="/admin/analitik"
-                  className={`px-3 py-2 rounded-lg text-sm transition ${isActive(
-                    "/admin/analitik"
+                  to="/admin/pengguna"
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive(
+                    "/admin/pengguna"
                   )}`}
                 >
-                  Analitik Agregat
+                  Pengguna
                 </Link>
                 <Link
-                  to="/admin/pertanyaan"
-                  className={`px-3 py-2 rounded-lg text-sm transition ${isActive(
-                    "/admin/pertanyaan"
+                  to="/admin/fakultas"
+                  className={`px-3 py-2 rounded-full text-sm transition ${isActive(
+                    "/admin/fakultas"
                   )}`}
                 >
-                  Kelola Pertanyaan
+                  Fakultas
                 </Link>
-
-                <div className="h-5 w-px bg-slate-200 mx-2" />
-
-                <span className="text-sm text-slate-600 px-2">
-                  Admin: <strong className="text-slate-800">{user.name || "Pengelola"}</strong>
-                </span>
                 <button
                   onClick={handleLogout}
-                  className="px-4 py-2 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50 border border-rose-200 transition cursor-pointer"
+                  className="px-4 py-2 rounded-full text-sm font-medium text-rose-600 hover:bg-rose-50 border border-rose-200 transition cursor-pointer"
                 >
                   Logout
                 </button>
@@ -245,6 +294,73 @@ const Navbar = () => {
                 Riwayat &amp; Grafik Skor
               </Link>
               <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsProfileModalOpen(true);
+                }}
+                className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Edit Profil
+              </button>
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsPasswordModalOpen(true);
+                }}
+                className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Ubah Kata Sandi
+              </button>
+              <button
+                onClick={handleLogout}
+                className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50 mt-2"
+              >
+                Logout
+              </button>
+            </>
+          )}
+
+          {user && user.role === "unit_kemahasiswaan" && (
+            <>
+              <div className="px-3 py-2 text-xs text-slate-500 border-b border-slate-100 mb-1">
+                Unit Kemahasiswaan: <strong>{user.name || "Pengelola"}</strong>
+              </div>
+              <Link
+                to="/kemahasiswaan/dashboard"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`block px-3 py-2 rounded-lg text-sm ${isActive("/kemahasiswaan/dashboard")}`}
+              >
+                Dashboard Kemahasiswaan
+              </Link>
+              <Link
+                to="/kemahasiswaan/analitik"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`block px-3 py-2 rounded-lg text-sm ${isActive("/kemahasiswaan/analitik")}`}
+              >
+                Analitik &amp; Pemantauan
+              </Link>
+              <Link
+                to="/kemahasiswaan/mahasiswa"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`block px-3 py-2 rounded-lg text-sm ${isActive("/kemahasiswaan/mahasiswa")}`}
+              >
+                Data Mahasiswa
+              </Link>
+              <Link
+                to="/kemahasiswaan/pertanyaan"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`block px-3 py-2 rounded-lg text-sm ${isActive("/kemahasiswaan/pertanyaan")}`}
+              >
+                Kelola Pertanyaan
+              </Link>
+              <Link
+                to="/kemahasiswaan/pengaturan-dass"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`block px-3 py-2 rounded-lg text-sm ${isActive("/kemahasiswaan/pengaturan-dass")}`}
+              >
+                Pengaturan DASS-21
+              </Link>
+              <button
                 onClick={handleLogout}
                 className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50 mt-2"
               >
@@ -256,7 +372,7 @@ const Navbar = () => {
           {user && user.role === "admin" && (
             <>
               <div className="px-3 py-2 text-xs text-slate-500 border-b border-slate-100 mb-1">
-                Admin: <strong>{user.name || "Pengelola"}</strong>
+                Admin Sistem: <strong>{user.name || "Administrator"}</strong>
               </div>
               <Link
                 to="/admin/dashboard"
@@ -266,19 +382,44 @@ const Navbar = () => {
                 Dashboard Admin
               </Link>
               <Link
-                to="/admin/analitik"
+                to="/admin/pengguna"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className={`block px-3 py-2 rounded-lg text-sm ${isActive("/admin/analitik")}`}
+                className={`block px-3 py-2 rounded-lg text-sm ${isActive("/admin/pengguna")}`}
               >
-                Analitik Agregat
+                Kelola Pengguna
               </Link>
               <Link
-                to="/admin/pertanyaan"
+                to="/admin/fakultas"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className={`block px-3 py-2 rounded-lg text-sm ${isActive("/admin/pertanyaan")}`}
+                className={`block px-3 py-2 rounded-lg text-sm ${isActive("/admin/fakultas")}`}
               >
-                Kelola Pertanyaan
+                Master Fakultas
               </Link>
+              <Link
+                to="/admin/log-aktivitas"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`block px-3 py-2 rounded-lg text-sm ${isActive("/admin/log-aktivitas")}`}
+              >
+                Log Aktivitas
+              </Link>
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsProfileModalOpen(true);
+                }}
+                className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Edit Profil
+              </button>
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsPasswordModalOpen(true);
+                }}
+                className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Ubah Kata Sandi
+              </button>
               <button
                 onClick={handleLogout}
                 className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50 mt-2"
@@ -289,6 +430,15 @@ const Navbar = () => {
           )}
         </div>
       )}
+
+      <EditProfileModal
+        isOpen={isProfileModalOpen}
+        onClose={() => setIsProfileModalOpen(false)}
+      />
+      <ChangePasswordModal
+        isOpen={isPasswordModalOpen}
+        onClose={() => setIsPasswordModalOpen(false)}
+      />
     </nav>
   );
 };

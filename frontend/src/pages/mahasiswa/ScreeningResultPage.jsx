@@ -16,7 +16,7 @@
  */
 
 import { useState, useEffect, useMemo } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import {
   Chart as ChartJS,
   RadialLinearScale,
@@ -27,6 +27,7 @@ import {
   Legend,
 } from "chart.js";
 import { Radar } from "react-chartjs-2";
+import { useAuth } from "../../context/AuthContext";
 import screeningService from "../../services/screeningService";
 import {
   DASS21_NORM_TABLE,
@@ -51,33 +52,79 @@ ChartJS.register(
 const RADAR_LABELS = ["Depresi", "Kecemasan", "Stres"];
 
 const ScreeningResultPage = () => {
+  const { user } = useAuth();
   const location = useLocation();
-  // Ambil hasil dari state navigasi (jika ada); jika tidak ada, akan di-fetch dari riwayat
-  const [result, setResult] = useState(location.state?.result || null);
-  const [loading, setLoading] = useState(!location.state?.result);
+  const { id: paramResultId } = useParams();
+  const stateResult = location.state?.result || null;
+  const stateMatchesParam = Boolean(
+    stateResult &&
+      (!paramResultId ||
+        String(stateResult._id || stateResult.id) === String(paramResultId))
+  );
 
-  // Jika `result` belum tersedia (misalnya halaman di-refresh), ambil hasil paling baru dari server
+  const [result, setResult] = useState(stateMatchesParam ? stateResult : null);
+  const [normTable, setNormTable] = useState(DASS21_NORM_TABLE);
+  const [loading, setLoading] = useState(!stateMatchesParam);
+
+  // Muat tabel norma acuan DASS-21 terbaru dari tabel `dass_cutoffs` MySQL
   useEffect(() => {
-    if (!result) {
-      const fetchLatestResult = async () => {
-        try {
-          const history = await screeningService.getHistory();
-          if (Array.isArray(history) && history.length > 0) {
-            const sorted = [...history].sort(
-              (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-            );
-            setResult(sorted[0]);
-          }
-        } catch (error) {
-          console.error("Gagal memuat hasil screening:", error);
-        } finally {
-          setLoading(false);
+    let isMounted = true;
+    screeningService
+      .getConfig()
+      .then((cfg) => {
+        if (isMounted && Array.isArray(cfg?.normTable) && cfg.normTable.length > 0) {
+          setNormTable(cfg.normTable);
         }
-      };
+      })
+      .catch(() => {
+        // Gunakan norma bawaan jika offline
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
-      fetchLatestResult();
-    }
-  }, [result]);
+  // Muat hasil berdasarkan parameter `:id` di URL agar tetap akurat saat refresh,
+  // atau fallback ke hasil terbaru jika dibuka langsung tanpa ID
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadResult = async () => {
+      if (stateMatchesParam && stateResult) {
+        setResult(stateResult);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      try {
+        if (paramResultId) {
+          const detail = await screeningService.getResultById(paramResultId);
+          if (isMounted && detail) {
+            setResult(detail);
+            return;
+          }
+        }
+
+        const history = await screeningService.getHistory();
+        if (isMounted && Array.isArray(history) && history.length > 0) {
+          const sorted = [...history].sort(
+            (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+          );
+          setResult(sorted[0]);
+        }
+      } catch (error) {
+        console.error("Gagal memuat hasil screening:", error);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    loadResult();
+    return () => {
+      isMounted = false;
+    };
+  }, [paramResultId, stateMatchesParam, stateResult]);
 
   // Menyiapkan data grafik Spider Chart berdasarkan skor 3 subskala
   const spiderData = useMemo(() => {
@@ -102,6 +149,17 @@ const ScreeningResultPage = () => {
     };
   }, [result]);
 
+  const spiderMaxScale = useMemo(() => {
+    let highest = 42;
+    RADAR_LABELS.forEach((aspect) => {
+      const val = Number(result?.subScores?.[aspect] ?? 0);
+      if (val > highest) highest = val;
+    });
+    const perAspect = Math.round((Number(result?.maxScore) || 126) / 3);
+    if (perAspect > highest) highest = perAspect;
+    return Math.ceil(highest / 7) * 7;
+  }, [result]);
+
   const spiderOptions = useMemo(
     () => ({
       responsive: true,
@@ -115,7 +173,9 @@ const ScreeningResultPage = () => {
           callbacks: {
             label: (ctx) => {
               const aspect = RADAR_LABELS[ctx.dataIndex];
-              const level = interpretSubscale(aspect, ctx.raw).label;
+              const level =
+                result?.subCategories?.[aspect] ||
+                interpretSubscale(aspect, ctx.raw).label;
               return `${aspect}: ${ctx.raw} (${level})`;
             },
           },
@@ -124,9 +184,9 @@ const ScreeningResultPage = () => {
       scales: {
         r: {
           min: 0,
-          max: 42,
+          max: spiderMaxScale,
           ticks: {
-            stepSize: 7,
+            stepSize: Math.max(7, Math.round(spiderMaxScale / 6)),
             color: "#64748b",
             backdropColor: "transparent",
             font: { size: 10 },
@@ -140,7 +200,7 @@ const ScreeningResultPage = () => {
         },
       },
     }),
-    []
+    [spiderMaxScale, result]
   );
 
   // Menentukan tema warna kartu/badge dan teks saran cadangan berdasarkan kategori hasil
@@ -236,16 +296,45 @@ const ScreeningResultPage = () => {
           </div>
         ) : (
           <div
-            className={`bg-white rounded-2xl border ${theme.cardBorder} p-6 sm:p-10 shadow-xs`}
+            className={`print-container bg-white rounded-2xl border ${theme.cardBorder} p-6 sm:p-10 shadow-xs`}
           >
             {/* Header Hasil */}
             <div className="text-center border-b border-slate-100 pb-6 mb-6">
-              <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 mb-3">
-                Hasil Kalkulasi DASS-21 (Skor Mentah &times; 2)
-              </span>
+              <div className="flex items-center justify-between mb-3 no-print">
+                <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+                  Hasil Kalkulasi DASS-21
+                </span>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer"
+                >
+                  <svg
+                    className="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+                    />
+                  </svg>
+                  <span>Cetak / Simpan PDF</span>
+                </button>
+              </div>
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-800">
-                Ringkasan Hasil Screening Anda
+                Ringkasan Hasil Screening DASS-21
               </h1>
+              {user && (
+                <p className="text-xs sm:text-sm font-medium text-slate-600 mt-1.5">
+                  {user.name}
+                  {user.nim ? ` • NIM: ${user.nim}` : ""}
+                  {user.faculty ? ` • Fakultas ${user.faculty}` : ""}
+                </p>
+              )}
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
                 Waktu Pengisian:{" "}
                 {result.createdAt
@@ -342,6 +431,49 @@ const ScreeningResultPage = () => {
               </p>
             </div>
 
+            {/* Kontak Layanan Konseling & Bantuan Darurat */}
+            <div
+              className={`rounded-xl p-5 mb-6 border ${
+                ["severe", "extremely_severe"].includes(result.level) ||
+                String(result.category || "")
+                  .toLowerCase()
+                  .includes("berat")
+                  ? "bg-rose-50/80 border-rose-200"
+                  : "bg-sky-50/60 border-sky-200/80"
+              }`}
+            >
+              <h2 className="text-sm font-bold text-slate-800 mb-2">
+                Akses Layanan Konseling &amp; Bantuan Profesional
+              </h2>
+              <ul className="text-xs sm:text-sm text-slate-700 space-y-1.5 list-disc list-inside leading-relaxed">
+                <li>
+                  <strong>Layanan Konseling Kampus Unhas:</strong> Hubungi
+                  Dosen Penasihat Akademik (PA) atau Subdirektorat/Unit
+                  Layanan Konseling Kemahasiswaan Universitas Hasanuddin.
+                </li>
+                <li>
+                  <strong>Layanan Kesehatan Jiwa Kemenkes RI (Healing119):</strong>{" "}
+                  Hubungi <strong>119 ext. 8</strong> (layanan konseling
+                  psikologis gratis) atau akses{" "}
+                  <a
+                    href="https://healing119.id"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-teal-700 underline hover:text-teal-800"
+                  >
+                    healing119.id
+                  </a>
+                  .
+                </li>
+                <li>
+                  <strong>Kondisi Darurat / Krisis:</strong> Segera hubungi
+                  layanan darurat <strong>112</strong> / <strong>119</strong>{" "}
+                  atau kunjungi IGD RS Pendidikan Unhas / fasilitas kesehatan
+                  terdekat.
+                </li>
+              </ul>
+            </div>
+
             {/* Tabel Acuan Norma Resmi DASS-21 */}
             <div className="mb-6 rounded-xl border border-slate-200/80 overflow-hidden">
               <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200/80">
@@ -360,7 +492,7 @@ const ScreeningResultPage = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-700 bg-white">
-                    {DASS21_NORM_TABLE.map((row) => (
+                    {normTable.map((row) => (
                       <tr key={row.severity}>
                         <td className="py-2 px-4 font-semibold">
                           <span
@@ -393,21 +525,29 @@ const ScreeningResultPage = () => {
               </p>
             </div>
 
-            {/* Tombol Navigasi */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100">
+            {/* Tombol Navigasi (disembunyikan saat mencetak PDF) */}
+            <div className="no-print flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100">
               <Link
                 to="/mahasiswa/dashboard"
-                className="w-full sm:w-auto text-center px-6 py-3 rounded-xl text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 shadow-xs transition"
+                className="w-full sm:w-auto text-center px-5 py-3 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
               >
-                Kembali ke Dashboard Mahasiswa
+                Kembali ke Dashboard
               </Link>
 
-              <Link
-                to="/mahasiswa/riwayat"
-                className="w-full sm:w-auto text-center px-6 py-3 rounded-xl text-sm font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 transition"
-              >
-                Lihat Riwayat &amp; Spider Chart
-              </Link>
+              <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-2.5">
+                <Link
+                  to="/mahasiswa/screening"
+                  className="w-full sm:w-auto text-center px-5 py-3 rounded-xl text-sm font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition"
+                >
+                  Screening Ulang
+                </Link>
+                <Link
+                  to="/mahasiswa/riwayat"
+                  className="w-full sm:w-auto text-center px-5 py-3 rounded-xl text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 shadow-xs transition"
+                >
+                  Riwayat &amp; Spider Chart
+                </Link>
+              </div>
             </div>
           </div>
         )}

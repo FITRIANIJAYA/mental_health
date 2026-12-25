@@ -1,19 +1,42 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   DESIGN TOKENS
+   Menimpa token Tailwind agar seluruh halaman memakai tampilan yang seragam.
+   ========================================================================== */
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-teal-50: #effcf9;
+  --color-teal-100: #d3f6ee;
+  --color-teal-200: #a9ebde;
+  --color-teal-300: #72dac9;
+  --color-teal-400: #3bc1b0;
+  --color-teal-500: #17a596;
+  --color-teal-600: #0c857a;
+  --color-teal-700: #0d6a63;
+  --color-teal-800: #0f5450;
+  --color-teal-900: #104643;
+  --color-teal-950: #042a29;
+
+  --shadow-2xs: 0 1px 2px rgb(15 42 56 / 0.05);
+  --shadow-xs: 0 1px 2px rgb(15 42 56 / 0.04), 0 8px 24px -12px rgb(15 42 56 / 0.1);
+  --shadow-sm: 0 2px 4px rgb(15 42 56 / 0.05), 0 10px 24px -10px rgb(12 133 122 / 0.28);
+
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.25rem;
+}
+
 @layer base {
   html {
-    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-      Roboto, sans-serif;
     scroll-behavior: smooth;
-    color: #1e293b;
-    background-color: #f8fafc;
   }
 
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: #f8fafc;
     color: #1e293b;
+    background-color: #f6f9f9;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -22,5 +45,223 @@
     min-height: 100vh;
     display: flex;
     flex-direction: column;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background: var(--color-teal-200);
+    color: var(--color-teal-950);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-teal-500);
+    outline-offset: 2px;
+  }
+
+  /* Latar halaman dengan pendar lembut */
+  .min-h-screen.bg-slate-50 {
+    background-color: #f6f9f9;
+    background-image:
+      radial-gradient(60rem 30rem at 100% 0%, rgb(58 193 176 / 0.09), transparent 70%),
+      radial-gradient(45rem 28rem at 0% 100%, rgb(56 189 248 / 0.07), transparent 70%);
+  }
+
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea {
+    background-color: #fff;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-teal-600);
+  }
+
+  thead tr {
+    background-color: #f5f9f9;
+    letter-spacing: 0.04em;
+  }
+
+  tbody tr {
+    transition: background-color 0.15s;
+  }
+}
+
+/* Umpan balik tekan pada tombol */
+button:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Animasi masuk konten.
+   Memakai fill "backwards" agar tidak menyisakan transform (modal tetap fixed). */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+main > * {
+  animation: rise 0.45s ease-out backwards;
+}
+
+main > :nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+main > :nth-child(3) {
+  animation-delay: 0.1s;
+}
+
+main > :nth-child(n + 4) {
+  animation-delay: 0.15s;
+}
+
+/* ---------- Banner sapaan dashboard ---------- */
+.hero-banner {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+  background: linear-gradient(120deg, #06403d 0%, #0c7268 55%, #129a86 100%);
+  box-shadow: 0 18px 40px -20px rgb(6 64 61 / 0.65);
+}
+
+.hero-banner::before,
+.hero-banner::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.hero-banner::before {
+  width: 18rem;
+  height: 18rem;
+  top: -9rem;
+  right: -3rem;
+  border: 2.5rem solid rgb(255 255 255 / 0.07);
+}
+
+.hero-banner::after {
+  width: 14rem;
+  height: 14rem;
+  bottom: -10rem;
+  right: 12rem;
+  background: rgb(255 255 255 / 0.07);
+}
+
+.hero-banner h1 {
+  color: #fff;
+}
+
+.hero-banner > span,
+.hero-banner div > span {
+  color: #a9ebde;
+}
+
+.hero-banner > p,
+.hero-banner div > p {
+  color: rgb(255 255 255 / 0.82);
+}
+
+/* ---------- Kartu statistik ---------- */
+.stat-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.stat-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: linear-gradient(180deg, var(--color-teal-400), var(--color-teal-700));
+}
+
+.stat-card > p:nth-of-type(2) {
+  font-size: 2rem;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+/* ---------- Kartu yang bisa disorot ---------- */
+.card-hover {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 20px 36px -20px rgb(15 42 56 / 0.28);
+}
+
+/* ---------- Navbar kaca.
+   Blur di pseudo-element: backdrop-filter pada <nav> akan merusak posisi modal. */
+.glass-nav::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(255 255 255 / 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* ---------- Sidebar ---------- */
+.side-nav {
+  background: linear-gradient(175deg, #052f2e 0%, #073d3a 60%, #0a4f49 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Pengaturan cetak PDF hasil screening agar rapi tanpa Navbar/Footer/Tombol */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body,
+  html,
+  .min-h-screen.bg-slate-50 {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  nav,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  main > * {
+    animation: none !important;
+  }
+
+  .print-container {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    margin: 0 !important;
+    padding: 16px !important;
   }
 }

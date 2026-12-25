@@ -1,108 +1,182 @@
 /**
  * ============================================================================
  * FILE: backend/utils/dass21Calculator.js
- * FUNGSI: Mesin kalkulasi skor standar DASS-21 (Lovibond & Lovibond, 1995)
- *         di sisi server (backend).
+ * FUNGSI: Mesin kalkulasi skor DASS-21 yang dinamis membaca aturan penilaian
+ *         (`dass_cutoffs`), skala pilihan skor (`screening_options`), dan teks
+ *         rekomendasi (`recommendations`) langsung dari database MySQL.
  *
- * Cara kerja singkat:
- * 1. Setiap jawaban mahasiswa (skor 0 - 3) dipetakan ke pertanyaan dan subskalanya
- *    (Depresi, Kecemasan, atau Stres).
- * 2. Skor mentah tiap subskala dijumlahkan, lalu dikalikan 2 agar setara
- *    dengan norma standar DASS-42.
- * 3. Skor yang sudah dikalikan 2 dicocokkan dengan tabel batas nilai (cutoff)
- *    untuk menentukan kategori: Normal, Ringan, Sedang, Berat, atau Sangat Berat.
- * 4. Kategori tertinggi dari ketiga subskala dijadikan ringkasan utama beserta
- *    rekomendasi tindak lanjutnya.
- *
- * Catatan: Hasil screening bersifat identifikasi awal mandiri, bukan diagnosis klinis.
+ * Jika Admin mengubah rentang skor, pengali, kategori, pilihan skor, atau
+ * teks rekomendasi melalui Panel Admin, seluruh perhitungan baru langsung
+ * mengikuti konfigurasi terbaru dari database.
  * ============================================================================
  */
 
-// Tabel batas nilai (cutoff) resmi DASS-21 (setelah skor mentah dikali 2)
-// `max` adalah batas atas nilai untuk masing-masing kategori; `rank` untuk membandingkan tingkat keparahan
-const DASS21_CUTOFFS = {
-  depresi: [
-    { max: 9, label: "Normal", level: "normal", rank: 0 },
-    { max: 13, label: "Ringan", level: "mild", rank: 1 },
-    { max: 20, label: "Sedang", level: "moderate", rank: 2 },
-    { max: 27, label: "Berat", level: "severe", rank: 3 },
-    { max: Infinity, label: "Sangat Berat", level: "extremely_severe", rank: 4 },
-  ],
-  kecemasan: [
-    { max: 7, label: "Normal", level: "normal", rank: 0 },
-    { max: 9, label: "Ringan", level: "mild", rank: 1 },
-    { max: 14, label: "Sedang", level: "moderate", rank: 2 },
-    { max: 19, label: "Berat", level: "severe", rank: 3 },
-    { max: Infinity, label: "Sangat Berat", level: "extremely_severe", rank: 4 },
-  ],
-  stres: [
-    { max: 14, label: "Normal", level: "normal", rank: 0 },
-    { max: 18, label: "Ringan", level: "mild", rank: 1 },
-    { max: 25, label: "Sedang", level: "moderate", rank: 2 },
-    { max: 33, label: "Berat", level: "severe", rank: 3 },
-    { max: Infinity, label: "Sangat Berat", level: "extremely_severe", rank: 4 },
-  ],
-};
-
-// Batas nilai cadangan jika ada pertanyaan dengan kategori di luar 3 subskala utama (misalnya "Umum")
-const DEFAULT_THRESHOLDS = [
-  { max: 28, label: "Normal", level: "normal", rank: 0 },
-  { max: 40, label: "Ringan", level: "mild", rank: 1 },
-  { max: 60, label: "Sedang", level: "moderate", rank: 2 },
-  { max: 80, label: "Berat", level: "severe", rank: 3 },
-  { max: Infinity, label: "Sangat Berat", level: "extremely_severe", rank: 4 },
-];
+const ScreeningOption = require("../models/ScreeningOption");
+const DassCutoff = require("../models/DassCutoff");
+const Recommendation = require("../models/Recommendation");
+const {
+  DEFAULT_DASS_CUTOFFS,
+  DEFAULT_RECOMMENDATIONS,
+} = require("../seed");
 
 /**
- * Menentukan kategori (Normal s.d. Sangat Berat) untuk satu subskala berdasarkan skor akhirnya.
- * @param {string} aspect - Nama subskala (misal: "Depresi", "Kecemasan", "Stres")
- * @param {number} scaledScore - Skor subskala yang sudah dikali 2
+ * Mengambil seluruh konfigurasi aktif DASS-21 langsung dari database MySQL.
  */
-function interpretSubscale(aspect = "", scaledScore = 0) {
-  const key = String(aspect).toLowerCase();
-  // Pilih tabel batas nilai yang paling sesuai dengan nama subskala
-  const thresholds =
-    DASS21_CUTOFFS[key] ||
-    (key.includes("depres")
-      ? DASS21_CUTOFFS.depresi
-      : key.includes("cemas") || key.includes("anx")
-      ? DASS21_CUTOFFS.kecemasan
-      : key.includes("stres")
-      ? DASS21_CUTOFFS.stres
-      : DEFAULT_THRESHOLDS);
+async function loadDassConfigFromDb() {
+  const [options, cutoffs, recommendations] = await Promise.all([
+    ScreeningOption.findAll({
+      where: { isActive: true },
+      order: [
+        ["order", "ASC"],
+        ["score", "ASC"],
+      ],
+    }),
+    DassCutoff.findAll({
+      order: [
+        ["aspect", "ASC"],
+        ["rank", "ASC"],
+        ["minScore", "ASC"],
+      ],
+    }),
+    Recommendation.findAll({
+      order: [["id", "ASC"]],
+    }),
+  ]);
 
-  // Cari rentang pertama di mana skor <= batas atas (`max`)
-  return (
-    thresholds.find((item) => scaledScore <= item.max) ||
-    thresholds[thresholds.length - 1]
+  const plainOptions = options.map((o) => o.toJSON());
+  const plainCutoffs = cutoffs.map((c) => c.toJSON());
+  const plainRecommendations = recommendations.map((r) => r.toJSON());
+
+  const maxOptionScore =
+    plainOptions.length > 0
+      ? Math.max(...plainOptions.map((o) => Number(o.score) || 0))
+      : 3;
+
+  return {
+    options: plainOptions,
+    cutoffs: plainCutoffs.length > 0 ? plainCutoffs : DEFAULT_DASS_CUTOFFS,
+    recommendations:
+      plainRecommendations.length > 0
+        ? plainRecommendations
+        : DEFAULT_RECOMMENDATIONS,
+    maxOptionScore: maxOptionScore > 0 ? maxOptionScore : 3,
+  };
+}
+
+/**
+ * Mencocokkan skor akhir satu subskala dengan tabel aturan `dass_cutoffs`.
+ */
+function interpretSubscale(aspect = "", scaledScore = 0, cutoffsList = null) {
+  const source =
+    Array.isArray(cutoffsList) && cutoffsList.length > 0
+      ? cutoffsList
+      : DEFAULT_DASS_CUTOFFS;
+
+  const key = String(aspect).trim().toLowerCase();
+
+  let matchedRows = source.filter(
+    (c) => String(c.aspect || "").trim().toLowerCase() === key
   );
+
+  if (matchedRows.length === 0) {
+    if (key.includes("depres")) {
+      matchedRows = source.filter((c) => c.aspect === "Depresi");
+    } else if (key.includes("cemas") || key.includes("anx")) {
+      matchedRows = source.filter((c) => c.aspect === "Kecemasan");
+    } else if (key.includes("stres")) {
+      matchedRows = source.filter((c) => c.aspect === "Stres");
+    } else {
+      matchedRows = source.filter((c) => c.aspect === "Umum");
+    }
+  }
+
+  if (matchedRows.length === 0) {
+    matchedRows = DEFAULT_DASS_CUTOFFS.filter((c) => c.aspect === "Umum");
+  }
+
+  const sorted = [...matchedRows].sort(
+    (a, b) => Number(a.minScore) - Number(b.minScore)
+  );
+
+  const exact = sorted.find((row) => {
+    const min = Number(row.minScore) || 0;
+    const max =
+      row.maxScore === null || row.maxScore === undefined
+        ? Infinity
+        : Number(row.maxScore);
+    return scaledScore >= min && scaledScore <= max;
+  });
+
+  if (exact) {
+    return {
+      label: exact.label,
+      level: exact.level,
+      rank: Number(exact.rank) || 0,
+      multiplier: Number(exact.multiplier) > 0 ? Number(exact.multiplier) : 2,
+    };
+  }
+
+  // Fallback jika ada celah rentang yang diedit manual oleh Admin
+  const fallback =
+    scaledScore < (Number(sorted[0]?.minScore) || 0)
+      ? sorted[0]
+      : sorted[sorted.length - 1];
+
+  return {
+    label: fallback?.label || "Normal",
+    level: fallback?.level || "normal",
+    rank: Number(fallback?.rank) || 0,
+    multiplier:
+      Number(fallback?.multiplier) > 0 ? Number(fallback.multiplier) : 2,
+  };
 }
 
 /**
- * Mengembalikan teks rekomendasi tindak lanjut dalam Bahasa Indonesia
- * berdasarkan level keparahan tertinggi yang terdeteksi.
+ * Mengambil teks rekomendasi tindak lanjut dari tabel `recommendations` berdasarkan level.
  */
-function getRecommendationByLevel(level = "normal") {
-  if (level === "mild") {
-    return "Terdeteksi indikasi gejala ringan pada salah satu atau lebih aspek DASS-21. Perhatikan kualitas tidur, kelola beban akademik secara bertahap, lakukan relaksasi, dan lakukan screening ulang bila diperlukan.";
-  }
-  if (level === "moderate") {
-    return "Terdeteksi indikasi gejala pada tingkat sedang. Luangkan waktu untuk pemulihan diri, berbagi cerita dengan orang terpercaya, serta pertimbangkan berkonsultasi dengan Dosen Penasihat Akademik atau layanan konseling kampus.";
-  }
-  if (level === "severe" || level === "extremely_severe") {
-    return "Terdeteksi tingkat gejala yang tinggi (Berat / Sangat Berat). Anda sangat disarankan untuk segera menghubungi Layanan Konseling Mahasiswa Kampus, psikolog, atau tenaga profesional kesehatan mental guna mendapatkan pendampingan lebih lanjut.";
-  }
-  return "Seluruh aspek DASS-21 Anda berada pada rentang Normal. Pertahankan pola istirahat yang baik, aktivitas positif, dan manajemen stres yang sehat.";
+function getRecommendationByLevel(level = "normal", recommendationsList = null) {
+  const source =
+    Array.isArray(recommendationsList) && recommendationsList.length > 0
+      ? recommendationsList
+      : DEFAULT_RECOMMENDATIONS;
+
+  const normalizedLevel = String(level || "normal").trim().toLowerCase();
+  const found =
+    source.find((r) => String(r.level).toLowerCase() === normalizedLevel) ||
+    (normalizedLevel === "extremely_severe"
+      ? source.find((r) => r.level === "severe")
+      : null) ||
+    source.find((r) => r.level === "normal") ||
+    DEFAULT_RECOMMENDATIONS[0];
+
+  return found.message;
 }
 
 /**
- * Fungsi utama penghitung hasil DASS-21.
- * @param {Array} questions - Daftar objek pertanyaan aktif dari database
- * @param {Array} answers - Daftar jawaban mahasiswa [{ questionId, score }]
- * @returns {Object} Ringkasan lengkap skor mentah, skor x2, kategori, dan rekomendasi
+ * Mengambil nilai multiplier (pengali skor, default 2) untuk satu subskala dari `dass_cutoffs`.
  */
-function calculateDass21(questions = [], answers = []) {
-  // Ubah array jawaban menjadi peta { "idPertanyaan": skor } agar pencarian cepat
+function getAspectMultiplier(aspect = "", cutoffsList = null) {
+  const source =
+    Array.isArray(cutoffsList) && cutoffsList.length > 0
+      ? cutoffsList
+      : DEFAULT_DASS_CUTOFFS;
+  const key = String(aspect).trim().toLowerCase();
+  const row = source.find(
+    (c) => String(c.aspect || "").trim().toLowerCase() === key
+  );
+  const mult = Number(row?.multiplier);
+  return Number.isFinite(mult) && mult > 0 ? mult : 2;
+}
+
+/**
+ * Fungsi utama penghitung hasil DASS-21 berbasis konfigurasi database.
+ */
+function calculateDass21(questions = [], answers = [], config = {}) {
+  const cutoffsList = config.cutoffs || DEFAULT_DASS_CUTOFFS;
+  const recommendationsList = config.recommendations || DEFAULT_RECOMMENDATIONS;
+  const maxOptionScore =
+    Number(config.maxOptionScore) > 0 ? Number(config.maxOptionScore) : 3;
+
   const answerMap = {};
   answers.forEach((item) => {
     if (item && item.questionId !== undefined) {
@@ -110,11 +184,10 @@ function calculateDass21(questions = [], answers = []) {
     }
   });
 
-  let rawTotal = 0; // Total skor mentah keseluruhan
-  const rawSubScores = {}; // Total skor mentah per subskala
-  const subCounts = {}; // Jumlah soal per subskala
+  let rawTotal = 0;
+  const rawSubScores = {};
+  const subMaxRaw = {};
 
-  // Hitung skor mentah (dikali bobot jika ada) untuk setiap pertanyaan
   questions.forEach((q) => {
     const qId = String(q.id);
     const rawScore = answerMap[qId] ?? 0;
@@ -125,43 +198,45 @@ function calculateDass21(questions = [], answers = []) {
 
     const aspectKey = q.category ? String(q.category).trim() : "Umum";
     rawSubScores[aspectKey] = (rawSubScores[aspectKey] || 0) + weightedScore;
-    subCounts[aspectKey] = (subCounts[aspectKey] || 0) + 1;
+    subMaxRaw[aspectKey] =
+      (subMaxRaw[aspectKey] || 0) + maxOptionScore * weight;
   });
 
-  const subScores = {}; // Skor akhir tiap subskala (skala DASS-42)
-  const subCategories = {}; // Label kategori tiap subskala
-  let highestMatch = null; // Menyimpan kategori dengan tingkat keparahan paling tinggi
+  const subScores = {};
+  const subCategories = {};
+  let highestMatch = null;
+  let totalScore = 0;
+  let maxScore = 0;
 
-  // Konversi skor mentah tiap subskala ke skala DASS-42 (x2) dan tentukan kategorinya
   Object.entries(rawSubScores).forEach(([aspect, sum]) => {
-    const count = subCounts[aspect] || 1;
+    const multiplier = getAspectMultiplier(aspect, cutoffsList);
+    const maxRawForAspect = subMaxRaw[aspect] || 7 * maxOptionScore;
     const isDassAspect = ["depresi", "kecemasan", "stres"].includes(
       aspect.toLowerCase()
     );
-    // Jika admin mengubah jumlah soal di suatu subskala (tidak tepat 7),
-    // lakukan normalisasi proporsional agar tetap setara dengan standar 7 soal x 2
-    const scaled =
-      isDassAspect && count !== 7
-        ? Math.round((sum / count) * 7 * 2)
-        : Math.round(sum * 2);
+
+    // Untuk 3 subskala standar DASS-21: normalisasi proporsional ke skala (7 soal x maxOptionScore x multiplier)
+    // Jika 7 soal berbobot 1, skala 0-3, multiplier 2 -> max = 42, persis sama dengan sum * 2
+    const targetSubMax = Math.round(7 * maxOptionScore * multiplier);
+    const scaled = isDassAspect
+      ? Math.round((sum / maxRawForAspect) * targetSubMax)
+      : Math.round(sum * multiplier);
 
     subScores[aspect] = scaled;
+    totalScore += scaled;
+    maxScore += isDassAspect
+      ? targetSubMax
+      : Math.round(maxRawForAspect * multiplier);
 
-    const match = interpretSubscale(aspect, scaled);
+    const match = interpretSubscale(aspect, scaled, cutoffsList);
     subCategories[aspect] = match.label;
 
-    // Perbarui kategori tertinggi jika subskala ini lebih parah
     if (!highestMatch || match.rank > highestMatch.rank) {
       highestMatch = match;
     }
   });
 
-  // Hitung total skor keseluruhan (x2) dan skor maksimal teoritis (jumlah soal x 3 x 2)
-  const totalScore = Math.round(rawTotal * 2);
-  const maxScore = questions.length * 3 * 2;
-  const fallbackMatch =
-    DEFAULT_THRESHOLDS.find((item) => totalScore <= item.max) ||
-    DEFAULT_THRESHOLDS[DEFAULT_THRESHOLDS.length - 1];
+  const fallbackMatch = interpretSubscale("Umum", totalScore, cutoffsList);
   const finalMatch = highestMatch || fallbackMatch;
 
   return {
@@ -173,13 +248,55 @@ function calculateDass21(questions = [], answers = []) {
     subCategories,
     category: finalMatch.label,
     level: finalMatch.level,
-    recommendation: getRecommendationByLevel(finalMatch.level),
+    recommendation: getRecommendationByLevel(
+      finalMatch.level,
+      recommendationsList
+    ),
   };
 }
 
+/**
+ * Membangun tabel referensi norma (Depresi, Kecemasan, Stres) dari `dass_cutoffs`
+ * untuk ditampilkan secara dinamis pada halaman hasil mahasiswa.
+ */
+function buildNormTable(cutoffsList = null) {
+  const source =
+    Array.isArray(cutoffsList) && cutoffsList.length > 0
+      ? cutoffsList
+      : DEFAULT_DASS_CUTOFFS;
+
+  const ranks = [0, 1, 2, 3, 4];
+  const formatRange = (row) => {
+    if (!row) return "-";
+    if (row.maxScore === null || row.maxScore === undefined) {
+      return `≥ ${row.minScore}`;
+    }
+    return `${row.minScore} – ${row.maxScore}`;
+  };
+
+  return ranks
+    .map((r) => {
+      const dep = source.find((c) => c.aspect === "Depresi" && Number(c.rank) === r);
+      const anx = source.find((c) => c.aspect === "Kecemasan" && Number(c.rank) === r);
+      const str = source.find((c) => c.aspect === "Stres" && Number(c.rank) === r);
+      const label = dep?.label || anx?.label || str?.label;
+      if (!label) return null;
+      return {
+        rank: r,
+        severity: label,
+        level: dep?.level || anx?.level || str?.level || "normal",
+        depresi: formatRange(dep),
+        kecemasan: formatRange(anx),
+        stres: formatRange(str),
+      };
+    })
+    .filter(Boolean);
+}
+
 module.exports = {
-  DASS21_CUTOFFS,
+  loadDassConfigFromDb,
   interpretSubscale,
   getRecommendationByLevel,
   calculateDass21,
+  buildNormTable,
 };

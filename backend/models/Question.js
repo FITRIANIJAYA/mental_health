@@ -54,6 +54,7 @@ const Question = sequelize.define(
   {
     tableName: "questions", // Nama tabel fisik di MySQL
     timestamps: true, // Otomatis menyimpan waktu dibuat (`createdAt`) dan diubah (`updatedAt`)
+    indexes: [{ name: "idx_questions_active_order", fields: ["isActive", "order"] }],
   }
 );
 

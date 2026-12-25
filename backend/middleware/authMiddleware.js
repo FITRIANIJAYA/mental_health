@@ -14,6 +14,7 @@
 
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { getJwtSecret } = require("../config/auth");
 
 async function authMiddleware(req, res, next) {
   try {
@@ -35,13 +36,24 @@ async function authMiddleware(req, res, next) {
       });
     }
 
-    // 3. Verifikasi tanda tangan dan masa berlaku token JWT
-    const secret = process.env.JWT_SECRET || "mentalcare_unhas_jwt_secret_key_2026";
-    const decoded = jwt.verify(token, secret);
+    // 3. Verifikasi tanda tangan dan masa berlaku token JWT (hanya izinkan HS256)
+    const decoded = jwt.verify(token, getJwtSecret(), {
+      algorithms: ["HS256"],
+    });
 
     // 4. Cari pengguna di database berdasarkan ID yang tersimpan di dalam token
     const user = await User.findByPk(decoded.id, {
-      attributes: ["id", "nim", "name", "email", "faculty", "role"], // Password sengaja tidak diambil
+      attributes: [
+        "id",
+        "nim",
+        "name",
+        "email",
+        "whatsapp",
+        "faculty",
+        "role",
+        "tokenVersion",
+        "consentAcceptedAt",
+      ], // Password sengaja tidak diambil
     });
 
     if (!user) {
@@ -51,8 +63,20 @@ async function authMiddleware(req, res, next) {
       });
     }
 
-    // 5. Simpan data pengguna ke objek `req` lalu lanjutkan ke handler berikutnya
-    req.user = user.toJSON();
+    // 5. Pastikan token belum dibatalkan oleh proses logout atau ganti kata sandi
+    const tokenTv = Number(decoded.tv ?? 0);
+    const currentTv = Number(user.tokenVersion ?? 0);
+    if (tokenTv !== currentTv) {
+      return res.status(401).json({
+        success: false,
+        message: "Sesi login Anda telah berakhir. Silakan masuk kembali.",
+      });
+    }
+
+    // 6. Simpan data pengguna (tanpa tokenVersion) ke objek `req` lalu lanjutkan
+    const safeUser = user.toJSON();
+    delete safeUser.tokenVersion;
+    req.user = safeUser;
     return next();
   } catch (error) {
     // Bedakan pesan error jika token sudah kedaluwarsa vs token rusak/palsu

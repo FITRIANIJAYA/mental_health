@@ -12,30 +12,72 @@
  * ============================================================================
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import screeningService from "../../services/screeningService";
 import { DASS21_OPTIONS } from "../../utils/calculateScore";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 
+const DRAFT_STORAGE_KEY = "mentalcare_screening_draft_v1";
+
+function loadDraft() {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.answers === "object") {
+      return parsed;
+    }
+  } catch {
+    // Abaikan draf yang rusak
+  }
+  return null;
+}
+
 const TestScreeningPage = () => {
   const navigate = useNavigate();
+  const initialDraft = loadDraft();
 
-  // State tahapan alur: 'intro' -> 'quiz' -> 'calculating' -> pindah ke '/mahasiswa/hasil'
+  // State tahapan alur: 'intro' -> 'quiz' -> 'calculating' -> pindah ke '/mahasiswa/hasil/:id'
   const [step, setStep] = useState("intro");
   const [questions, setQuestions] = useState([]); // Daftar pertanyaan aktif dari server
-  const [answers, setAnswers] = useState({}); // Peta jawaban { [idPertanyaan]: skor (0..3) }
-  const [currentIndex, setCurrentIndex] = useState(0); // Indeks soal yang sedang dibuka
+  const [scaleOptions, setScaleOptions] = useState(DASS21_OPTIONS); // Pilihan skor dinamis dari `screening_options`
+  const [answers, setAnswers] = useState(initialDraft?.answers || {}); // Peta jawaban { [idPertanyaan]: skor }
+  const [currentIndex, setCurrentIndex] = useState(
+    Number(initialDraft?.currentIndex) || 0
+  ); // Indeks soal yang sedang dibuka
   const [loadingQuestions, setLoadingQuestions] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const isSubmittingRef = useRef(false);
 
-  // Ambil daftar pertanyaan aktif dari backend saat halaman pertama kali dimuat
+  // Ambil daftar pertanyaan aktif & pilihan skala skor langsung dari MySQL
   useEffect(() => {
     const fetchQuestions = async () => {
       try {
-        const data = await screeningService.getQuestions();
-        setQuestions(Array.isArray(data) ? data : []);
+        const [data, configData] = await Promise.all([
+          screeningService.getQuestions(),
+          screeningService.getConfig().catch(() => null),
+        ]);
+        const loaded = Array.isArray(data) ? data : [];
+        setQuestions(loaded);
+
+        if (configData?.options && configData.options.length > 0) {
+          setScaleOptions(configData.options);
+        }
+
+        // Bersihkan jawaban draf yang ID soalnya sudah tidak ada di daftar soal aktif
+        const validIds = new Set(loaded.map((q) => String(q._id || q.id)));
+        setAnswers((prev) => {
+          const cleaned = {};
+          Object.entries(prev).forEach(([k, v]) => {
+            if (validIds.has(String(k))) cleaned[k] = v;
+          });
+          return cleaned;
+        });
+        setCurrentIndex((prev) =>
+          loaded.length > 0 ? Math.min(prev, loaded.length - 1) : 0
+        );
       } catch (error) {
         console.error("Gagal memuat pertanyaan screening:", error);
         setErrorMsg(
@@ -49,12 +91,60 @@ const TestScreeningPage = () => {
     fetchQuestions();
   }, []);
 
-  // Variabel turunan untuk menampilkan soal saat ini dan persentase progres
+  // Variabel turunan untuk menampilkan soal saat ini, rincian aspek dinamis, dan rentang skala
   const currentQuestion = questions[currentIndex];
   const totalQuestions = questions.length;
   const answeredCount = Object.keys(answers).length;
   const progressPercent =
     totalQuestions > 0 ? Math.round((answeredCount / totalQuestions) * 100) : 0;
+
+  const aspectCountsText = (() => {
+    if (questions.length === 0) return "";
+    const counts = questions.reduce((acc, q) => {
+      const key = q.category || "Umum";
+      acc[key] = (acc[key] || 0) + 1;
+      return acc;
+    }, {});
+    return Object.entries(counts)
+      .map(([aspect, cnt]) => `${cnt} butir ${aspect}`)
+      .join(", ");
+  })();
+
+  const scaleScoreRange = (() => {
+    const vals = scaleOptions
+      .map((o) => Number(o.value ?? o.score))
+      .filter((v) => Number.isFinite(v));
+    if (vals.length === 0) return "0 sampai 3";
+    return `${Math.min(...vals)} sampai ${Math.max(...vals)}`;
+  })();
+
+  // Simpan progres jawaban sementara ke sessionStorage agar tidak hilang bila refresh
+  useEffect(() => {
+    try {
+      if (answeredCount > 0) {
+        sessionStorage.setItem(
+          DRAFT_STORAGE_KEY,
+          JSON.stringify({ answers, currentIndex })
+        );
+      } else {
+        sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      }
+    } catch {
+      // Abaikan jika sessionStorage tidak tersedia
+    }
+  }, [answers, currentIndex, answeredCount]);
+
+  // Peringatan sebelum meninggalkan halaman saat sedang mengisi kuesioner
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (step === "quiz" && answeredCount > 0) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [step, answeredCount]);
 
   // Menyimpan skor (0-3) yang dipilih mahasiswa untuk pertanyaan tertentu
   const handleSelectOption = (questionId, value) => {
@@ -67,6 +157,8 @@ const TestScreeningPage = () => {
 
   // Mengirim seluruh jawaban ke server untuk dikalkulasi, lalu pindah ke halaman hasil
   const handleSubmitKuesioner = async () => {
+    if (isSubmittingRef.current) return;
+
     if (answeredCount < totalQuestions) {
       setErrorMsg(
         `Harap lengkapi seluruh pertanyaan (${answeredCount}/${totalQuestions} terjawab).`
@@ -74,6 +166,7 @@ const TestScreeningPage = () => {
       return;
     }
 
+    isSubmittingRef.current = true;
     setErrorMsg("");
     setStep("calculating");
 
@@ -84,16 +177,23 @@ const TestScreeningPage = () => {
       }));
 
       const resultData = await screeningService.submitScreening(formattedAnswers);
+      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+
+      const resultId = resultData?._id || resultData?.id;
+      const targetUrl = resultId
+        ? `/mahasiswa/hasil/${resultId}`
+        : "/mahasiswa/hasil";
 
       // Jeda singkat agar tahap "Kalkulasi Skor" terlihat jelas sesuai Flowchart
       setTimeout(() => {
-        navigate("/mahasiswa/hasil", {
+        navigate(targetUrl, {
           state: { result: resultData },
           replace: true,
         });
       }, 900);
     } catch (error) {
       console.error("Gagal mengirim jawaban screening:", error);
+      isSubmittingRef.current = false;
       setStep("quiz");
       setErrorMsg(
         error.response?.data?.message ||
@@ -148,12 +248,15 @@ const TestScreeningPage = () => {
                   Total pertanyaan aktif:{" "}
                   <strong>
                     {loadingQuestions ? "Memuat..." : `${totalQuestions} butir`}
-                  </strong>{" "}
-                  (7 butir Depresi, 7 butir Kecemasan, dan 7 butir Stres).
+                  </strong>
+                  {!loadingQuestions && aspectCountsText
+                    ? ` (${aspectCountsText})`
+                    : ""}
+                  .
                 </li>
                 <li>
-                  Pilih skala <strong>0 sampai 3</strong> sesuai frekuensi yang
-                  Anda alami dalam 7 hari terakhir.
+                  Pilih skala <strong>{scaleScoreRange}</strong> sesuai frekuensi
+                  yang Anda alami dalam 7 hari terakhir.
                 </li>
                 <li>
                   Sesuai protokol DASS-21, jumlah skor mentah tiap subskala akan{" "}
@@ -174,6 +277,29 @@ const TestScreeningPage = () => {
               </div>
             )}
 
+            {answeredCount > 0 && totalQuestions > 0 && (
+              <div className="mb-5 p-3.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span>
+                  Draf tersimpan: Anda sudah menjawab{" "}
+                  <strong>
+                    {answeredCount}/{totalQuestions}
+                  </strong>{" "}
+                  pertanyaan.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnswers({});
+                    setCurrentIndex(0);
+                    sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+                  }}
+                  className="text-xs font-semibold text-rose-600 hover:underline self-start sm:self-auto cursor-pointer"
+                >
+                  Reset Jawaban
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row gap-3">
               <button
                 onClick={() => setStep("quiz")}
@@ -184,6 +310,8 @@ const TestScreeningPage = () => {
                   ? "Menyiapkan Kuesioner..."
                   : totalQuestions === 0
                   ? "Pertanyaan Belum Tersedia"
+                  : answeredCount > 0
+                  ? "Lanjutkan Pengisian Kuesioner"
                   : "Mulai Isi Kuesioner"}
               </button>
             </div>
@@ -207,7 +335,7 @@ const TestScreeningPage = () => {
               </div>
               <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-teal-600 rounded-full transition-all duration-300"
+                  className="h-full bg-gradient-to-r from-teal-700 to-teal-400 rounded-full transition-all duration-500"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
@@ -226,20 +354,21 @@ const TestScreeningPage = () => {
               </h2>
             </div>
 
-            {/* Pilihan Jawaban */}
+            {/* Pilihan Jawaban (dinamis dari tabel `screening_options`) */}
             <div className="space-y-3 mb-7">
-              {(currentQuestion.options || DASS21_OPTIONS).map((opt) => {
+              {(currentQuestion.options || scaleOptions).map((opt) => {
                 const qId = currentQuestion._id || currentQuestion.id;
-                const isSelected = answers[qId] === opt.value;
+                const optVal = opt.value ?? opt.score;
+                const isSelected = answers[qId] === optVal;
 
                 return (
                   <button
-                    key={opt.value}
+                    key={optVal}
                     type="button"
-                    onClick={() => handleSelectOption(qId, opt.value)}
-                    className={`w-full text-left p-4 rounded-xl border transition flex items-center gap-3.5 cursor-pointer ${
+                    onClick={() => handleSelectOption(qId, optVal)}
+                    className={`w-full text-left p-4 rounded-2xl border-2 transition flex items-center gap-3.5 cursor-pointer ${
                       isSelected
-                        ? "border-teal-600 bg-teal-50/70 text-teal-900 font-semibold shadow-2xs"
+                        ? "border-teal-600 bg-teal-50 text-teal-900 font-semibold shadow-sm"
                         : "border-slate-200 hover:border-teal-300 hover:bg-slate-50 text-slate-700"
                     }`}
                   >
@@ -256,7 +385,7 @@ const TestScreeningPage = () => {
                     </span>
                     <span className="text-sm sm:text-base">
                       <span className="text-xs font-bold text-slate-400 mr-2">
-                        [{opt.value}]
+                        [{optVal}]
                       </span>
                       {opt.label}
                     </span>

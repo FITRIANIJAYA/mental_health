@@ -1,10 +1,8 @@
 /**
  * ============================================================================
  * FILE: backend/routes/screeningRoutes.js
- * FUNGSI: Daftar endpoint (rute URL) untuk fitur screening (`/api/screening`).
- *
- * Seluruh rute di file ini hanya dapat diakses oleh pengguna yang sudah login
- * DAN memiliki peran (role) "mahasiswa".
+ * FUNGSI: Daftar endpoint untuk fitur screening (`/api/screening`).
+ *         Hanya dapat diakses pengguna login dengan role "mahasiswa".
  * ============================================================================
  */
 
@@ -15,12 +13,13 @@ const roleMiddleware = require("../middleware/roleMiddleware");
 
 const router = express.Router();
 
-// Terapkan pemeriksaan token JWT dan role "mahasiswa" ke semua rute di bawah ini
 router.use(authMiddleware, roleMiddleware(["mahasiswa"]));
 
-router.get("/questions", screeningController.getActiveQuestions); // Ambil daftar soal aktif DASS-21
-router.post("/submit", screeningController.submitScreening); // Kirim jawaban & hitung skor DASS-21
-router.get("/history", screeningController.getHistory); // Ambil seluruh riwayat screening pribadi
-router.get("/history/:id", screeningController.getResultById); // Ambil detail 1 hasil screening berdasarkan ID
+router.get("/config", screeningController.getScreeningConfig); // Pilihan skor & norma DASS-21 dari DB
+router.get("/questions", screeningController.getActiveQuestions); // Soal aktif DASS-21
+router.post("/submit", screeningController.submitScreening); // Kirim jawaban & hitung skor
+router.get("/history", screeningController.getHistory); // Riwayat screening pribadi
+router.get("/history/:id", screeningController.getResultById); // Detail 1 hasil + jawaban ter-normalisasi
+router.delete("/history/:id", screeningController.deleteResultById); // Hapus 1 riwayat milik sendiri
 
 module.exports = router;

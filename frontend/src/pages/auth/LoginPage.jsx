@@ -15,9 +15,11 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { getDashboardPathByRole } from "../../utils/roleUtils";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import BrandLogo from "../../components/BrandLogo";
+import AuthShell from "../../components/AuthShell";
 
 const LoginPage = () => {
   const { user, login } = useAuth();
@@ -37,14 +39,9 @@ const LoginPage = () => {
   );
   const [isSubmitting, setIsSubmitting] = useState(false); // Status loading saat tombol ditekan
 
-  // Jika pengguna sudah login, langsung arahkan sesuai role agar tidak perlu login ulang
+  // Jika pengguna sudah login, langsung arahkan sesuai role (mahasiswa / unit_kemahasiswaan / admin)
   if (user) {
-    return (
-      <Navigate
-        to={user.role === "admin" ? "/admin/dashboard" : "/mahasiswa/dashboard"}
-        replace
-      />
-    );
+    return <Navigate to={getDashboardPathByRole(user.role)} replace />;
   }
 
   // Memperbarui state `formData` setiap kali pengguna mengetik di input
@@ -72,11 +69,7 @@ const LoginPage = () => {
     setIsSubmitting(false);
 
     if (result.success) {
-      if (result.user?.role === "admin") {
-        navigate("/admin/dashboard", { replace: true });
-      } else {
-        navigate("/mahasiswa/dashboard", { replace: true });
-      }
+      navigate(getDashboardPathByRole(result.user?.role), { replace: true });
     } else {
       setErrorMsg(result.message);
     }
@@ -87,10 +80,13 @@ const LoginPage = () => {
       <Navbar />
 
       <main className="flex-grow flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/80 shadow-xs p-8">
+        <AuthShell
+          title="Selamat datang kembali"
+          subtitle="Kenali kondisi diri Anda, satu langkah kecil dalam satu waktu."
+        >
           {/* Header Form */}
           <div className="text-center mb-7">
-            <div className="flex justify-center mb-4">
+            <div className="flex justify-center mb-4 lg:hidden">
               <BrandLogo size="lg" />
             </div>
             <h1 className="text-2xl font-bold text-slate-800">
@@ -216,7 +212,7 @@ const LoginPage = () => {
               </Link>
             </p>
           </div>
-        </div>
+        </AuthShell>
       </main>
 
       <Footer />

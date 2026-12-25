@@ -68,9 +68,12 @@ const useSsl =
     ? false
     : !isLocalHost;
 
+// Verifikasi sertifikat SSL aktif secara default untuk koneksi MySQL Cloud
+// (hanya dinonaktifkan jika user secara eksplisit mengisi DB_SSL_REJECT_UNAUTHORIZED=false)
 const sslOptions = useSsl
   ? {
-      rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED === "true",
+      minVersion: "TLSv1.2",
+      rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false",
     }
   : undefined;
 

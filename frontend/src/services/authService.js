@@ -4,102 +4,128 @@
  * FUNGSI: Layanan (service) penghubung fitur autentikasi antara frontend dan backend.
  *
  * Menangani:
- * - Login, Registrasi, ambil profil aktif (`getCurrentUser`), dan Logout.
- * - Penyimpanan & pembacaan `token` dan data `user` di `localStorage` browser.
- * - Fallback otomatis ke `localFallback` bila server backend sedang tidak aktif,
- *   sehingga demo aplikasi tetap bisa berjalan lancar.
+ * - Login, Registrasi, ambil profil aktif (`getCurrentUser`), Ubah Kata Sandi,
+ *   dan Logout (mencabut sesi di server sebelum menghapus sesi lokal).
+ * - Fallback lokal hanya dimuat secara dinamis di mode development (`DEV`) agar
+ *   data demo tidak pernah ikut ter-bundle ke build produksi.
  * ============================================================================
  */
 
 import api from "./api";
-import { isNetworkFallbackError, localFallback } from "./localFallback";
 
-// Nama kunci penyimpanan di localStorage browser
 const TOKEN_KEY = "token";
 const USER_KEY = "user";
 
 const authService = {
   /**
-   * Mengirim kredensial untuk validasi login ke backend (dengan fallback lokal bila backend offline).
-   * @param {{ identifier: string, password: string }} credentials
-   * @returns {Promise<{ token: string, user: object }>}
+   * Mengirim kredensial untuk validasi login ke backend.
    */
   async login(credentials) {
-    try {
-      const response = await api.post("/auth/login", credentials);
-      const payload = response.data?.data || response.data;
+    const response = await api.post("/auth/login", credentials);
+    const payload = response.data?.data || response.data;
 
-      if (payload?.token) {
-        localStorage.setItem(TOKEN_KEY, payload.token);
-      }
-      if (payload?.user) {
-        localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
-      }
-
-      return payload;
-    } catch (error) {
-      if (isNetworkFallbackError(error)) {
-        const payload = localFallback.login(credentials);
-        localStorage.setItem(TOKEN_KEY, payload.token);
-        localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
-        return payload;
-      }
-      throw error;
+    if (payload?.token) {
+      localStorage.setItem(TOKEN_KEY, payload.token);
     }
+    if (payload?.user) {
+      localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
+    }
+
+    return payload;
   },
 
   /**
-   * Mendaftarkan akun mahasiswa baru (sesuai alur Registrasi pada flowchart).
-   * Berhasil -> ke Login | Tidak -> tetap di Registrasi.
+   * Mendaftarkan akun mahasiswa baru (termasuk persetujuan Informed Consent).
    */
   async register(formData) {
-    try {
-      const response = await api.post("/auth/register", formData);
-      return response.data?.data || response.data;
-    } catch (error) {
-      if (isNetworkFallbackError(error)) {
-        return localFallback.register(formData);
-      }
-      throw error;
-    }
+    const response = await api.post("/auth/register", formData);
+    return response.data?.data || response.data;
   },
 
   /**
-   * Mengambil profil pengguna aktif berdasarkan token JWT.
+   * Memverifikasi sesi aktif & mengambil profil terbaru dari server (`/api/auth/me`).
    */
   async getCurrentUser() {
-    try {
-      const response = await api.get("/auth/me");
-      const userData =
-        response.data?.data?.user || response.data?.user || response.data;
+    const response = await api.get("/auth/me");
+    const userData =
+      response.data?.data?.user || response.data?.user || response.data;
 
-      if (userData) {
-        localStorage.setItem(USER_KEY, JSON.stringify(userData));
-      }
-
-      return userData;
-    } catch (error) {
-      if (isNetworkFallbackError(error)) {
-        return this.getStoredUser();
-      }
-      throw error;
+    if (userData) {
+      localStorage.setItem(USER_KEY, JSON.stringify(userData));
     }
+
+    return userData;
   },
 
   /**
-   * Menghapus sesi lokal saat logout (sesuai alur Logout -> kembali ke Halaman Guest).
+   * Mengubah kata sandi pengguna aktif dan memperbarui token sesi baru dari server.
    */
-  logout() {
+  async changePassword({ currentPassword, newPassword }) {
+    const response = await api.put("/auth/change-password", {
+      currentPassword,
+      newPassword,
+    });
+    const payload = response.data?.data || response.data;
+
+    if (payload?.token) {
+      localStorage.setItem(TOKEN_KEY, payload.token);
+    }
+    if (payload?.user) {
+      localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
+    }
+
+    return {
+      message: response.data?.message || "Kata sandi berhasil diperbarui.",
+      ...payload,
+    };
+  },
+
+  async updateProfile({ name, faculty, whatsapp }) {
+    const response = await api.put("/auth/profile", {
+      name,
+      faculty,
+      whatsapp,
+    });
+    const payload = response.data?.data || response.data;
+    if (payload?.user) {
+      localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
+    }
+    return {
+      message: response.data?.message || "Profil berhasil diperbarui.",
+      user: payload?.user,
+    };
+  },
+
+  async getPublicFaculties() {
+    const response = await api.get("/public/faculties");
+    return response.data?.data || [];
+  },
+
+  /**
+   * Membatalkan sesi di server (`POST /api/auth/logout`) lalu menghapus data lokal.
+   */
+  async logout() {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (token) {
+      try {
+        await api.post("/auth/logout");
+      } catch {
+        // Tetap lanjutkan penghapusan sesi lokal meskipun server offline/token sudah hangus
+      }
+    }
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
   },
 
-  // Mengambil token JWT tersimpan dari localStorage
+  clearLocalSession() {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  },
+
   getToken() {
     return localStorage.getItem(TOKEN_KEY);
   },
 
-  // Mengambil dan mem-parse objek data pengguna dari localStorage secara aman
   getStoredUser() {
     try {
       const raw = localStorage.getItem(USER_KEY);

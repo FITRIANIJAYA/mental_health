@@ -14,10 +14,19 @@
 
 import axios from "axios";
 
-// Mengambil URL dasar backend dari file .env di folder frontend
-// Contoh isi frontend/.env: VITE_API_BASE_URL=http://localhost:5000/api
-const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+// Menentukan URL dasar API secara otomatis:
+// - Di lokal (development): memakai VITE_API_BASE_URL atau http://localhost:5000/api
+// - Di Vercel (production): memakai "/api" (same-origin sesuai root vercel.json)
+//   kecuali bila VITE_API_BASE_URL diisi URL server publik (bukan localhost).
+const envApiUrl = (import.meta.env.VITE_API_BASE_URL || "").trim();
+const isLocalEnvUrl =
+  envApiUrl.includes("localhost") || envApiUrl.includes("127.0.0.1");
+
+const BASE_URL = import.meta.env.PROD
+  ? envApiUrl && !isLocalEnvUrl
+    ? envApiUrl
+    : "/api"
+  : envApiUrl || "http://localhost:5000/api";
 
 // Membuat instance Axios bersama yang dipakai oleh semua file service
 const api = axios.create({
@@ -48,11 +57,16 @@ api.interceptors.response.use(
   (error) => {
     const status = error.response?.status;
     const currentPath = window.location.pathname;
+    const requestUrl = String(error.config?.url || "");
+    const isAuthProbe =
+      requestUrl.includes("/auth/me") || requestUrl.includes("/auth/logout");
 
-    // Jika token tidak valid atau kadaluarsa (401), bersihkan sesi & arahkan ke /login
-    // Kecuali jika memang sedang berada di halaman /login atau /register
+    // Jika token tidak valid atau kedaluwarsa (401), bersihkan sesi & arahkan ke /login
+    // Kecuali jika sedang di halaman publik atau saat pengecekan/logout sesi oleh AuthContext
     if (
       status === 401 &&
+      !isAuthProbe &&
+      currentPath !== "/" &&
       currentPath !== "/login" &&
       currentPath !== "/register"
     ) {

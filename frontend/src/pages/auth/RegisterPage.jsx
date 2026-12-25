@@ -12,12 +12,34 @@
  * ============================================================================
  */
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import authService from "../../services/authService";
+import { getDashboardPathByRole } from "../../utils/roleUtils";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import BrandLogo from "../../components/BrandLogo";
+import AuthShell from "../../components/AuthShell";
+
+const FALLBACK_FACULTIES = [
+  { code: "MIPA", name: "FMIPA" },
+  { code: "Teknik", name: "Fakultas Teknik" },
+  { code: "Kedokteran", name: "Fakultas Kedokteran" },
+  { code: "Ekonomi dan Bisnis", name: "Fakultas Ekonomi & Bisnis" },
+  { code: "Hukum", name: "Fakultas Hukum" },
+  { code: "ISIP", name: "FISIP" },
+  { code: "Ilmu Budaya", name: "Fakultas Ilmu Budaya" },
+  { code: "Pertanian", name: "Fakultas Pertanian" },
+  { code: "Peternakan", name: "Fakultas Peternakan" },
+  { code: "IKP", name: "FIKP" },
+  { code: "Kehutanan", name: "Fakultas Kehutanan" },
+  { code: "Farmasi", name: "Fakultas Farmasi" },
+  { code: "Kesehatan Masyarakat", name: "FKM" },
+  { code: "Kedokteran Gigi", name: "FKG" },
+  { code: "Keperawatan", name: "Fakultas Keperawatan" },
+  { code: "Vokasi", name: "Fakultas Vokasi" },
+];
 
 const RegisterPage = () => {
   const { user, register } = useAuth();
@@ -28,30 +50,47 @@ const RegisterPage = () => {
     nim: "",
     name: "",
     email: "",
+    whatsapp: "",
     faculty: "",
     password: "",
     confirmPassword: "",
+    consentAccepted: false,
   });
 
+  const [faculties, setFaculties] = useState(FALLBACK_FACULTIES);
   const [showPassword, setShowPassword] = useState(false); // Toggle tampilkan/sembunyikan sandi
   const [errorMsg, setErrorMsg] = useState(""); // Pesan kesalahan validasi / server
   const [successMsg, setSuccessMsg] = useState(""); // Pesan sukses sebelum pindah ke login
   const [isSubmitting, setIsSubmitting] = useState(false); // Status loading tombol daftar
 
+  // Muat daftar fakultas aktif secara dinamis dari tabel `faculties` MySQL
+  useEffect(() => {
+    let isMounted = true;
+    authService
+      .getPublicFaculties()
+      .then((rows) => {
+        if (isMounted && Array.isArray(rows) && rows.length > 0) {
+          setFaculties(rows);
+        }
+      })
+      .catch(() => {
+        // Gunakan daftar cadangan jika offline
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   // Jika pengguna sudah login, arahkan langsung ke dashboard sesuai role
   if (user) {
-    return (
-      <Navigate
-        to={user.role === "admin" ? "/admin/dashboard" : "/mahasiswa/dashboard"}
-        replace
-      />
-    );
+    return <Navigate to={getDashboardPathByRole(user.role)} replace />;
   }
 
   const handleChange = (e) => {
+    const { name, value, type, checked } = e.target;
     setFormData((prev) => ({
       ...prev,
-      [e.target.name]: e.target.value,
+      [name]: type === "checkbox" ? checked : value,
     }));
     if (errorMsg) setErrorMsg("");
   };
@@ -68,15 +107,39 @@ const RegisterPage = () => {
       !formData.nim.trim() ||
       !formData.name.trim() ||
       !formData.email.trim() ||
+      !formData.whatsapp.trim() ||
       !formData.faculty.trim() ||
       !formData.password.trim()
     ) {
-      setErrorMsg("Semua kolom wajib diisi.");
+      setErrorMsg("Semua kolom termasuk nomor WhatsApp wajib diisi.");
       return;
     }
 
-    if (formData.password.length < 6) {
-      setErrorMsg("Kata sandi minimal harus terdiri dari 6 karakter.");
+    if (!/^[A-Za-z0-9.\-/]{4,30}$/.test(formData.nim.trim())) {
+      setErrorMsg("Format NIM tidak valid (4–30 karakter huruf/angka tanpa spasi).");
+      return;
+    }
+
+    const cleanWhatsapp = formData.whatsapp
+      .trim()
+      .replace(/[\s\-().]/g, "")
+      .replace(/^\+/, "");
+    if (!/^[0-9]{9,15}$/.test(cleanWhatsapp)) {
+      setErrorMsg(
+        "Format nomor WhatsApp tidak valid (gunakan 9–15 digit angka, contoh: 081234567890)."
+      );
+      return;
+    }
+
+    if (formData.password.length < 8 || formData.password.length > 72) {
+      setErrorMsg("Kata sandi harus terdiri dari 8 hingga 72 karakter.");
+      return;
+    }
+
+    if (!/[A-Za-z]/.test(formData.password) || !/[0-9]/.test(formData.password)) {
+      setErrorMsg(
+        "Kata sandi harus mengandung kombinasi minimal satu huruf dan satu angka."
+      );
       return;
     }
 
@@ -85,14 +148,22 @@ const RegisterPage = () => {
       return;
     }
 
+    if (!formData.consentAccepted) {
+      setErrorMsg(
+        "Anda wajib menyetujui pernyataan privasi (Informed Consent) sebelum mendaftar."
+      );
+      return;
+    }
+
     setIsSubmitting(true);
     const result = await register({
       nim: formData.nim.trim(),
       name: formData.name.trim(),
       email: formData.email.trim(),
+      whatsapp: cleanWhatsapp,
       faculty: formData.faculty.trim(),
       password: formData.password,
-      role: "mahasiswa", // Default pendaftaran publik sebagai mahasiswa
+      consentAccepted: formData.consentAccepted,
     });
     setIsSubmitting(false);
 
@@ -118,10 +189,13 @@ const RegisterPage = () => {
       <Navbar />
 
       <main className="flex-grow flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200/80 shadow-xs p-8">
+        <AuthShell
+          title="Mulai jaga kesehatan mentalmu"
+          subtitle="Buat akun mahasiswa untuk melakukan screening secara mandiri dan rahasia."
+        >
           {/* Header Form */}
           <div className="text-center mb-8">
-            <div className="flex justify-center mb-4">
+            <div className="flex justify-center mb-4 lg:hidden">
               <BrandLogo size="lg" />
             </div>
             <h1 className="text-2xl font-bold text-slate-800">
@@ -208,22 +282,11 @@ const RegisterPage = () => {
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition"
                 >
                   <option value="">Pilih Fakultas</option>
-                  <option value="MIPA">FMIPA</option>
-                  <option value="Teknik">Fakultas Teknik</option>
-                  <option value="Kedokteran">Fakultas Kedokteran</option>
-                  <option value="Ekonomi dan Bisnis">Fakultas Ekonomi & Bisnis</option>
-                  <option value="Hukum">Fakultas Hukum</option>
-                  <option value="ISIP">FISIP</option>
-                  <option value="Ilmu Budaya">Fakultas Ilmu Budaya</option>
-                  <option value="Pertanian">Fakultas Pertanian</option>
-                  <option value="Peternakan">Fakultas Peternakan</option>
-                  <option value="IKP">FIKP</option>
-                  <option value="Kehutanan">Fakultas Kehutanan</option>
-                  <option value="Farmasi">Fakultas Farmasi</option>
-                  <option value="Kesehatan Masyarakat">FKM</option>
-                  <option value="Kedokteran Gigi">FKG</option>
-                  <option value="Keperawatan">Fakultas Keperawatan</option>
-                  <option value="Vokasi">Fakultas Vokasi</option>
+                  {faculties.map((fac) => (
+                    <option key={fac.id || fac.code} value={fac.code}>
+                      {fac.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -246,24 +309,49 @@ const RegisterPage = () => {
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="email"
-                className="block text-sm font-medium text-slate-700 mb-1.5"
-              >
-                Email Mahasiswa
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                value={formData.email}
-                onChange={handleChange}
-                placeholder="nama@kampus.ac.id"
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="email"
+                  className="block text-sm font-medium text-slate-700 mb-1.5"
+                >
+                  Email Mahasiswa
+                </label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  placeholder="nama@kampus.ac.id"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="whatsapp"
+                  className="block text-sm font-medium text-slate-700 mb-1.5"
+                >
+                  Nomor WhatsApp Aktif
+                </label>
+                <input
+                  id="whatsapp"
+                  name="whatsapp"
+                  type="tel"
+                  autoComplete="tel"
+                  value={formData.whatsapp}
+                  onChange={handleChange}
+                  placeholder="Contoh: 081234567890"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition"
+                />
+              </div>
             </div>
+            <p className="text-[11px] text-slate-500 -mt-2">
+              Email &amp; nomor WhatsApp aktif digunakan bila Unit Kemahasiswaan
+              perlu menghubungi Anda untuk tindak lanjut konseling.
+            </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -280,7 +368,7 @@ const RegisterPage = () => {
                   autoComplete="new-password"
                   value={formData.password}
                   onChange={handleChange}
-                  placeholder="Minimal 6 karakter"
+                  placeholder="Min. 8 karakter (huruf & angka)"
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition"
                 />
               </div>
@@ -321,6 +409,29 @@ const RegisterPage = () => {
               </label>
             </div>
 
+            {/* Persetujuan Privasi / Informed Consent */}
+            <div className="p-3.5 rounded-xl bg-teal-50/60 border border-teal-200/70">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  id="consentAccepted"
+                  name="consentAccepted"
+                  type="checkbox"
+                  checked={formData.consentAccepted}
+                  onChange={handleChange}
+                  className="w-4 h-4 mt-0.5 text-teal-600 border-slate-300 rounded focus:ring-teal-500 shrink-0"
+                />
+                <span className="text-xs text-slate-700 leading-relaxed">
+                  <strong>Persetujuan Privasi (Informed Consent):</strong> Saya
+                  memahami bahwa hasil screening DASS-21 merupakan deteksi dini
+                  mandiri (bukan diagnosis klinis), dan menyetujui bahwa data
+                  identitas serta hasil screening saya dapat diakses secara
+                  terbatas oleh pengelola{" "}
+                  <strong>Layanan Konseling Kemahasiswaan Kampus</strong>{" "}
+                  khusus untuk keperluan pemantauan dan pendampingan.
+                </span>
+              </label>
+            </div>
+
             <button
               type="submit"
               disabled={isSubmitting || !!successMsg}
@@ -342,7 +453,7 @@ const RegisterPage = () => {
               </Link>
             </p>
           </div>
-        </div>
+        </AuthShell>
       </main>
 
       <Footer />

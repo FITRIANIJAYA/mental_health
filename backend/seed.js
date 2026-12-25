@@ -1,27 +1,151 @@
 /**
  * ============================================================================
  * FILE: backend/seed.js
- * FUNGSI: Pengisi data awal database MySQL (Database Seeder).
- *
- * File ini menyediakan:
- * 1. Daftar 21 butir pernyataan standar DASS-21 dalam Bahasa Indonesia.
- * 2. Fungsi `seedInitialData()` untuk mengisi 21 pertanyaan dan 1 akun Admin
- *    default ke database MySQL secara otomatis bila tabel masih kosong.
+ * FUNGSI: Pengisi data awal database MySQL (Database Seeder) untuk seluruh
+ *         tabel konfigurasi & master data agar sistem langsung siap pakai:
+ *         1. 16 Fakultas Universitas Hasanuddin (`faculties`)
+ *         2. 4 Pilihan Jawaban & Skor DASS-21 (`screening_options`)
+ *         3. 20 Aturan Penilaian & Kategori DASS-21 (`dass_cutoffs`)
+ *         4. 5 Teks Rekomendasi per Tingkat Keparahan (`recommendations`)
+ *         5. 21 Butir Pertanyaan Standar DASS-21 (`questions`)
+ *         6. 1 Akun Admin Default (`users`)
  * ============================================================================
  */
 
 const path = require("path");
-const bcrypt = require("bcrypt"); // Untuk mengenkripsi (hash) password admin sebelum disimpan
+const bcrypt = require("bcrypt");
 require("dotenv").config({ path: path.resolve(__dirname, ".env") });
 const { sequelize, ensureDatabaseExists } = require("./config/db");
+
+// Import seluruh model dalam urutan dependensi Foreign Key
+const Faculty = require("./models/Faculty");
 const User = require("./models/User");
 const Question = require("./models/Question");
-const ScreeningResult = require("./models/ScreeningResult");
+const ScreeningOption = require("./models/ScreeningOption");
+const DassCutoff = require("./models/DassCutoff");
+const Recommendation = require("./models/Recommendation");
+require("./models/ScreeningResult");
+require("./models/ScreeningAnswer");
+require("./models/AuditLog");
 
-// 21 Butir Standar DASS-21 Bahasa Indonesia (Lovibond & Lovibond, 1995):
-// - Stres (S): No. 1, 6, 8, 11, 12, 14, 18 (7 butir)
-// - Kecemasan (A): No. 2, 4, 7, 9, 15, 19, 20 (7 butir)
-// - Depresi (D): No. 3, 5, 10, 13, 16, 17, 21 (7 butir)
+// 16 Fakultas resmi Universitas Hasanuddin
+const DEFAULT_FACULTIES = [
+  { code: "MIPA", name: "FMIPA" },
+  { code: "Teknik", name: "Fakultas Teknik" },
+  { code: "Kedokteran", name: "Fakultas Kedokteran" },
+  { code: "Ekonomi dan Bisnis", name: "Fakultas Ekonomi & Bisnis" },
+  { code: "Hukum", name: "Fakultas Hukum" },
+  { code: "ISIP", name: "FISIP" },
+  { code: "Ilmu Budaya", name: "Fakultas Ilmu Budaya" },
+  { code: "Pertanian", name: "Fakultas Pertanian" },
+  { code: "Peternakan", name: "Fakultas Peternakan" },
+  { code: "IKP", name: "FIKP" },
+  { code: "Kehutanan", name: "Fakultas Kehutanan" },
+  { code: "Farmasi", name: "Fakultas Farmasi" },
+  { code: "Kesehatan Masyarakat", name: "FKM" },
+  { code: "Kedokteran Gigi", name: "FKG" },
+  { code: "Keperawatan", name: "Fakultas Keperawatan" },
+  { code: "Vokasi", name: "Fakultas Vokasi" },
+];
+
+// 4 Pilihan Jawaban Standar Skala Likert DASS-21 (0 s.d. 3)
+const DEFAULT_SCREENING_OPTIONS = [
+  {
+    score: 0,
+    order: 1,
+    label: "Tidak sesuai dengan saya sama sekali, atau tidak pernah",
+  },
+  {
+    score: 1,
+    order: 2,
+    label: "Sesuai dengan saya sampai tingkat tertentu, atau kadang-kadang",
+  },
+  {
+    score: 2,
+    order: 3,
+    label:
+      "Sesuai dengan saya sampai batas yang dapat dipertimbangkan, atau lumayan sering",
+  },
+  {
+    score: 3,
+    order: 4,
+    label: "Sangat sesuai dengan saya, atau sering sekali",
+  },
+];
+
+// Norma resmi DASS-21 (Lovibond & Lovibond, 1995) — setelah skor mentah x2
+const DEFAULT_DASS_CUTOFFS = [
+  // Depresi
+  { aspect: "Depresi", minScore: 0, maxScore: 9, label: "Normal", level: "normal", rank: 0, multiplier: 2 },
+  { aspect: "Depresi", minScore: 10, maxScore: 13, label: "Ringan", level: "mild", rank: 1, multiplier: 2 },
+  { aspect: "Depresi", minScore: 14, maxScore: 20, label: "Sedang", level: "moderate", rank: 2, multiplier: 2 },
+  { aspect: "Depresi", minScore: 21, maxScore: 27, label: "Berat", level: "severe", rank: 3, multiplier: 2 },
+  { aspect: "Depresi", minScore: 28, maxScore: null, label: "Sangat Berat", level: "extremely_severe", rank: 4, multiplier: 2 },
+  // Kecemasan
+  { aspect: "Kecemasan", minScore: 0, maxScore: 7, label: "Normal", level: "normal", rank: 0, multiplier: 2 },
+  { aspect: "Kecemasan", minScore: 8, maxScore: 9, label: "Ringan", level: "mild", rank: 1, multiplier: 2 },
+  { aspect: "Kecemasan", minScore: 10, maxScore: 14, label: "Sedang", level: "moderate", rank: 2, multiplier: 2 },
+  { aspect: "Kecemasan", minScore: 15, maxScore: 19, label: "Berat", level: "severe", rank: 3, multiplier: 2 },
+  { aspect: "Kecemasan", minScore: 20, maxScore: null, label: "Sangat Berat", level: "extremely_severe", rank: 4, multiplier: 2 },
+  // Stres
+  { aspect: "Stres", minScore: 0, maxScore: 14, label: "Normal", level: "normal", rank: 0, multiplier: 2 },
+  { aspect: "Stres", minScore: 15, maxScore: 18, label: "Ringan", level: "mild", rank: 1, multiplier: 2 },
+  { aspect: "Stres", minScore: 19, maxScore: 25, label: "Sedang", level: "moderate", rank: 2, multiplier: 2 },
+  { aspect: "Stres", minScore: 26, maxScore: 33, label: "Berat", level: "severe", rank: 3, multiplier: 2 },
+  { aspect: "Stres", minScore: 34, maxScore: null, label: "Sangat Berat", level: "extremely_severe", rank: 4, multiplier: 2 },
+  // Umum (cadangan jika admin menambah soal kategori Umum)
+  { aspect: "Umum", minScore: 0, maxScore: 28, label: "Normal", level: "normal", rank: 0, multiplier: 2 },
+  { aspect: "Umum", minScore: 29, maxScore: 40, label: "Ringan", level: "mild", rank: 1, multiplier: 2 },
+  { aspect: "Umum", minScore: 41, maxScore: 60, label: "Sedang", level: "moderate", rank: 2, multiplier: 2 },
+  { aspect: "Umum", minScore: 61, maxScore: 80, label: "Berat", level: "severe", rank: 3, multiplier: 2 },
+  { aspect: "Umum", minScore: 81, maxScore: null, label: "Sangat Berat", level: "extremely_severe", rank: 4, multiplier: 2 },
+];
+
+// 5 Rekomendasi tindak lanjut per tingkat keparahan (dapat diubah khusus oleh Admin)
+const DEFAULT_RECOMMENDATIONS = [
+  {
+    level: "normal",
+    title: "Kondisi Normal",
+    message:
+      "Seluruh aspek DASS-21 Anda berada pada rentang Normal. Pertahankan pola istirahat yang baik, aktivitas positif, dan manajemen stres yang sehat.",
+    actionNote:
+      "Lakukan screening mandiri secara berkala (misalnya sebulan sekali) untuk memantau kesejahteraan mental Anda.",
+  },
+  {
+    level: "mild",
+    title: "Indikasi Gejala Ringan",
+    message:
+      "Terdeteksi indikasi gejala ringan pada salah satu atau lebih aspek DASS-21. Perhatikan kualitas tidur, kelola beban akademik secara bertahap, lakukan relaksasi, dan lakukan screening ulang bila diperlukan.",
+    actionNote:
+      "Atur jadwal istirahat, olahraga ringan, dan ceritakan kendala kuliah kepada teman dekat atau Dosen PA bila mulai mengganggu aktivitas.",
+  },
+  {
+    level: "moderate",
+    title: "Indikasi Gejala Sedang",
+    message:
+      "Terdeteksi indikasi gejala pada tingkat sedang. Luangkan waktu untuk pemulihan diri, berbagi cerita dengan orang terpercaya, serta pertimbangkan berkonsultasi dengan Dosen Penasihat Akademik atau layanan konseling kampus.",
+    actionNote:
+      "Disarankan menjadwalkan sesi konsultasi awal dengan Unit Layanan Konseling Kemahasiswaan Unhas.",
+  },
+  {
+    level: "severe",
+    title: "Indikasi Gejala Berat",
+    message:
+      "Terdeteksi tingkat gejala yang tinggi (Berat). Anda sangat disarankan untuk segera menghubungi Layanan Konseling Mahasiswa Kampus, psikolog, atau tenaga profesional kesehatan mental guna mendapatkan pendampingan lebih lanjut.",
+    actionNote:
+      "Hubungi Layanan Konseling Kemahasiswaan Unhas, Dosen PA, atau layanan Healing119 Kemenkes RI (119 ext. 8).",
+  },
+  {
+    level: "extremely_severe",
+    title: "Indikasi Gejala Sangat Berat",
+    message:
+      "Terdeteksi tingkat gejala yang sangat tinggi (Sangat Berat). Anda sangat disarankan untuk segera menghubungi Layanan Konseling Mahasiswa Kampus, psikolog, atau tenaga profesional kesehatan mental guna mendapatkan pendampingan segera.",
+    actionNote:
+      "Prioritaskan pendampingan profesional segera melalui Layanan Konseling Unhas, Healing119 (119 ext. 8), atau IGD RS Pendidikan Unhas bila berada dalam kondisi krisis.",
+  },
+];
+
+// 21 Butir Standar DASS-21 Bahasa Indonesia (Lovibond & Lovibond, 1995)
 const DASS21_SEED_QUESTIONS = [
   { order: 1, category: "Stres", text: "Saya merasa sulit untuk beristirahat dan menenangkan diri." },
   { order: 2, category: "Kecemasan", text: "Saya menyadari rongga/bibir mulut saya terasa kering." },
@@ -47,55 +171,126 @@ const DASS21_SEED_QUESTIONS = [
 ];
 
 /**
- * Mengisi data awal secara aman (hanya jika data belum ada, agar tidak duplikat):
- * 1. Memasukkan 21 butir pertanyaan standar DASS-21 jika tabel `questions` masih kosong.
- * 2. Membuat 1 akun Admin default (admin@unhas.ac.id / admin123) jika belum ada admin.
+ * Mengisi seluruh data awal secara aman & idempoten (hanya jika tabel masih kosong).
  */
 async function seedInitialData() {
-  // Cek jumlah pertanyaan di database; jika 0, masukkan seluruh 21 soal DASS-21 sekaligus
-  const questionCount = await Question.count();
-  if (questionCount === 0) {
+  // 1. Master Fakultas
+  if ((await Faculty.count()) === 0) {
+    await Faculty.bulkCreate(
+      DEFAULT_FACULTIES.map((f) => ({ ...f, isActive: true }))
+    );
+    console.log("Seeder: 16 master data fakultas Unhas berhasil ditambahkan.");
+  }
+
+  // 2. Pilihan Jawaban & Skor Skala Likert DASS-21
+  if ((await ScreeningOption.count()) === 0) {
+    await ScreeningOption.bulkCreate(
+      DEFAULT_SCREENING_OPTIONS.map((o) => ({ ...o, isActive: true }))
+    );
+    console.log("Seeder: 4 pilihan skor DASS-21 (0–3) berhasil ditambahkan.");
+  }
+
+  // 3. Aturan Penilaian & Kategori DASS-21
+  if ((await DassCutoff.count()) === 0) {
+    await DassCutoff.bulkCreate(DEFAULT_DASS_CUTOFFS);
+    console.log("Seeder: 20 aturan penilaian & kategori DASS-21 berhasil ditambahkan.");
+  }
+
+  // 4. Teks Rekomendasi per Tingkat Keparahan
+  if ((await Recommendation.count()) === 0) {
+    await Recommendation.bulkCreate(DEFAULT_RECOMMENDATIONS);
+    console.log("Seeder: 5 teks rekomendasi tindak lanjut DASS-21 berhasil ditambahkan.");
+  }
+
+  // 5. 21 Butir Pertanyaan Standar DASS-21
+  if ((await Question.count()) === 0) {
     await Question.bulkCreate(
       DASS21_SEED_QUESTIONS.map((q) => ({
         ...q,
-        weight: 1, // Bobot standar tiap soal = 1
-        isActive: true, // Langsung aktif agar tampil saat screening
+        weight: 1,
+        isActive: true,
       }))
     );
     console.log("Seeder: 21 butir pertanyaan standar DASS-21 berhasil ditambahkan.");
   }
 
-  // Ambil email admin bawaan dari .env (default: admin@unhas.ac.id)
-  const adminEmail = (
-    process.env.DEFAULT_ADMIN_EMAIL || "admin@unhas.ac.id"
+  // 6. Akun Admin Sistem Default
+  const isProduction =
+    process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+
+  const adminEmail = (process.env.DEFAULT_ADMIN_EMAIL || "admin@unhas.ac.id")
+    .trim()
+    .toLowerCase();
+  const existingAdmin = await User.findOne({ where: { role: "admin" } });
+
+  if (!existingAdmin) {
+    const adminPassword = String(process.env.DEFAULT_ADMIN_PASSWORD || "").trim();
+
+    if (isProduction && !adminPassword) {
+      console.warn(
+        "Seeder: DEFAULT_ADMIN_PASSWORD belum diisi di environment produksi. Akun admin default tidak dibuat demi keamanan."
+      );
+    } else {
+      const finalPassword = adminPassword || "AdminUnhas2026";
+      const adminName = process.env.DEFAULT_ADMIN_NAME || "Administrator Sistem";
+      const hashedPassword = await bcrypt.hash(finalPassword, 12);
+
+      await User.create({
+        nim: null,
+        name: adminName,
+        email: adminEmail,
+        facultyId: null,
+        faculty: "Administrator Sistem",
+        password: hashedPassword,
+        role: "admin",
+        tokenVersion: 0,
+      });
+      console.log(`Seeder: Akun admin default (${adminEmail}) berhasil dibuat.`);
+    }
+  }
+
+  // 7. Akun Unit Kemahasiswaan Default
+  const kemahasiswaanEmail = (
+    process.env.DEFAULT_KEMAHASISWAAN_EMAIL || "kemahasiswaan@unhas.ac.id"
   )
     .trim()
     .toLowerCase();
+  const existingKemahasiswaan = await User.findOne({
+    where: { role: "unit_kemahasiswaan" },
+  });
 
-  // Cek apakah sudah ada pengguna dengan role "admin"
-  const existingAdmin = await User.findOne({ where: { role: "admin" } });
+  if (!existingKemahasiswaan) {
+    const kemahasiswaanPassword = String(
+      process.env.DEFAULT_KEMAHASISWAAN_PASSWORD || ""
+    ).trim();
 
-  // Jika belum ada admin sama sekali, buat akun admin default
-  if (!existingAdmin) {
-    const adminPassword = process.env.DEFAULT_ADMIN_PASSWORD || "admin123";
-    const adminName = process.env.DEFAULT_ADMIN_NAME || "Admin";
-    // Enkripsi password dengan bcrypt (salt rounds = 10) agar aman di database
-    const hashedPassword = await bcrypt.hash(adminPassword, 10);
+    if (isProduction && !kemahasiswaanPassword) {
+      console.warn(
+        "Seeder: DEFAULT_KEMAHASISWAAN_PASSWORD belum diisi di environment produksi. Akun Unit Kemahasiswaan default tidak dibuat."
+      );
+    } else {
+      const finalPassword = kemahasiswaanPassword || "Kemahasiswaan2026";
+      const kemahasiswaanName =
+        process.env.DEFAULT_KEMAHASISWAAN_NAME || "Unit Kemahasiswaan Unhas";
+      const hashedPassword = await bcrypt.hash(finalPassword, 12);
 
-    await User.create({
-      nim: null, // Admin tidak memiliki NIM
-      name: adminName,
-      email: adminEmail,
-      faculty: "Unit Kemahasiswaan",
-      password: hashedPassword,
-      role: "admin",
-    });
-    console.log(`Seeder: Akun admin default (${adminEmail}) berhasil dibuat.`);
+      await User.create({
+        nim: null,
+        name: kemahasiswaanName,
+        email: kemahasiswaanEmail,
+        facultyId: null,
+        faculty: "Unit Kemahasiswaan",
+        password: hashedPassword,
+        role: "unit_kemahasiswaan",
+        tokenVersion: 0,
+      });
+      console.log(
+        `Seeder: Akun Unit Kemahasiswaan default (${kemahasiswaanEmail}) berhasil dibuat.`
+      );
+    }
   }
 }
 
-// Jika file ini dijalankan langsung lewat terminal (misalnya `npm run seed`),
-// lakukan koneksi database, sinkronisasi tabel, lalu isi data awal.
 if (require.main === module) {
   (async () => {
     try {
@@ -113,6 +308,10 @@ if (require.main === module) {
 }
 
 module.exports = {
+  DEFAULT_FACULTIES,
+  DEFAULT_SCREENING_OPTIONS,
+  DEFAULT_DASS_CUTOFFS,
+  DEFAULT_RECOMMENDATIONS,
   DASS21_SEED_QUESTIONS,
   seedInitialData,
 };

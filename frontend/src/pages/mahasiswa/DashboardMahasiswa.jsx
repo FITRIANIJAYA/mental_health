@@ -58,7 +58,7 @@ const DashboardMahasiswa = () => {
 
       <main className="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
         {/* Header Sapaan Mahasiswa */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-xs mb-8">
+        <div className="hero-banner rounded-3xl p-6 sm:p-9 mb-8">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
               <span className="inline-block text-xs font-semibold uppercase tracking-wider text-teal-600 mb-1">
@@ -73,13 +73,13 @@ const DashboardMahasiswa = () => {
               </p>
             </div>
 
-            <div className="flex items-center gap-3 bg-teal-50/70 border border-teal-100 px-4 py-3 rounded-xl">
+            <div className="flex items-center gap-3 bg-white px-4 py-3 rounded-2xl shadow-sm">
               <div className="w-10 h-10 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold text-lg">
                 {loading ? "-" : totalScreenings}
               </div>
               <div>
-                <p className="text-xs text-slate-500">Total Screening</p>
-                <p className="text-sm font-semibold text-slate-800">
+                <p className="text-xs !text-slate-500">Total Screening</p>
+                <p className="text-sm font-semibold !text-slate-800">
                   Sesi Selesai
                 </p>
               </div>
@@ -93,7 +93,7 @@ const DashboardMahasiswa = () => {
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
           {/* Kartu Menu 1: Menu Test Screening */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-xs hover:border-teal-300 transition flex flex-col justify-between">
+          <div className="card-hover bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-xs hover:border-teal-300 flex flex-col justify-between">
             <div>
               <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center mb-5">
                 <svg
@@ -144,7 +144,7 @@ const DashboardMahasiswa = () => {
           </div>
 
           {/* Kartu Menu 2: Riwayat & Grafik Skor */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-xs hover:border-sky-300 transition flex flex-col justify-between">
+          <div className="card-hover bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-xs hover:border-sky-300 flex flex-col justify-between">
             <div>
               <div className="w-12 h-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mb-5">
                 <svg
@@ -238,7 +238,11 @@ const DashboardMahasiswa = () => {
                   {latestResult.category || "Selesai"}
                 </span>
                 <Link
-                  to="/mahasiswa/hasil"
+                  to={
+                    latestResult?._id || latestResult?.id
+                      ? `/mahasiswa/hasil/${latestResult._id || latestResult.id}`
+                      : "/mahasiswa/hasil"
+                  }
                   state={{ result: latestResult }}
                   className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 transition"
                 >
@@ -261,8 +265,8 @@ const DashboardMahasiswa = () => {
           )}
         </div>
 
-        {/* Info Layanan Konseling & Batasan Screening */}
-        <div className="bg-teal-50/60 border border-teal-200/70 rounded-2xl p-5 flex items-start gap-3.5">
+        {/* Info Layanan Konseling & Kontak Tindak Lanjut */}
+        <div className="bg-teal-50/70 border border-teal-200/80 rounded-2xl p-5 flex items-start gap-3.5">
           <svg
             className="w-5 h-5 text-teal-600 shrink-0 mt-0.5"
             fill="none"
@@ -277,11 +281,13 @@ const DashboardMahasiswa = () => {
             />
           </svg>
           <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-            <strong>Butuh dukungan lebih lanjut?</strong> Hasil screening ini
-            adalah alat bantu identifikasi awal, bukan diagnosis klinis. Apabila
-            Anda merasa membutuhkan pendampingan, Anda dapat menghubungi{" "}
-            <strong>Dosen Penasihat Akademik</strong> atau{" "}
-            <strong>Layanan Konseling Kemahasiswaan Kampus</strong>.
+            <strong>Pendampingan Layanan Konseling:</strong> Hasil screening ini
+            bersifat deteksi dini mandiri (bukan diagnosis klinis). Apabila
+            dibutuhkan tindak lanjut, <strong>Unit Kemahasiswaan Kampus</strong>{" "}
+            dapat menghubungi Anda secara rahasia melalui nomor{" "}
+            <strong>WhatsApp</strong> atau <strong>Email</strong> yang Anda
+            daftarkan. Pastikan nomor WhatsApp Anda di menu <em>Edit Profil</em>{" "}
+            selalu aktif.
           </p>
         </div>
       </main>
