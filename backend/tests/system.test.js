@@ -10,7 +10,7 @@
 
 const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
-const { sequelize } = require("../config/db");
+const { sequelize, resolveDbConfig, buildSslOptions } = require("../config/db");
 const {
   validatePasswordStrength,
   normalizeWhatsapp,
@@ -212,6 +212,30 @@ test("roleMiddleware menyamarkan akses tidak berwenang sebagai HTTP 404 dan meng
     }
   );
   assert.equal(nextCalled, true);
+});
+
+// Menguji parsing DATABASE_URL dan konfigurasi SSL untuk MySQL Cloud (TiDB Cloud, Aiven, lokal)
+test("resolveDbConfig dan buildSslOptions mendukung MySQL Cloud (TiDB, Aiven) serta lokal", () => {
+  const tidbCfg = resolveDbConfig({
+    DATABASE_URL:
+      "mysql://user123:pass%40word@gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/mental_health",
+  });
+  assert.equal(tidbCfg.host, "gateway01.ap-southeast-1.prod.aws.tidbcloud.com");
+  assert.equal(tidbCfg.port, 4000);
+  assert.equal(tidbCfg.database, "mental_health");
+  assert.equal(tidbCfg.password, "pass@word");
+  assert.equal(buildSslOptions(tidbCfg, {}).rejectUnauthorized, true);
+
+  const aivenCfg = resolveDbConfig({
+    DATABASE_URL:
+      "mysql://avnadmin:secret@mysql-demo.aivencloud.com:21432/defaultdb?ssl-mode=REQUIRED",
+  });
+  assert.equal(aivenCfg.database, "defaultdb");
+  assert.equal(aivenCfg.sslMode, "REQUIRED");
+  assert.equal(buildSslOptions(aivenCfg, {}).rejectUnauthorized, false);
+
+  const localCfg = resolveDbConfig({ DB_HOST: "localhost", DB_NAME: "mental_health_unhas" });
+  assert.equal(buildSslOptions(localCfg, {}), undefined);
 });
 
 // Tutup pool koneksi Sequelize setelah seluruh tes selesai agar proses Node.js keluar dengan bersih

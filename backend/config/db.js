@@ -5,15 +5,17 @@
  *         yang siap dijalankan baik di komputer lokal (XAMPP/Laragon)
  *         maupun saat di-deploy ke Vercel Serverless (Cloud MySQL).
  *
- * Fitur penting untuk Vercel:
- * 1. Mendukung koneksi via `DATABASE_URL` / `MYSQL_URL` (format standar
- *    Aiven, TiDB Cloud, Railway, Clever Cloud) MAUPUN variabel terpisah
- *    (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`).
+ * Fitur penting untuk Vercel & MySQL Cloud:
+ * 1. Mendukung connection string tunggal (`DATABASE_URL`, `MYSQL_URL`,
+ *    `MYSQL_PUBLIC_URL`) maupun variabel terpisah (`DB_HOST`/`MYSQLHOST`,
+ *    `DB_PORT`/`MYSQLPORT`, `DB_NAME`/`MYSQLDATABASE`, `DB_USER`/`MYSQLUSER`,
+ *    `DB_PASSWORD`/`MYSQLPASSWORD`).
  * 2. Menyertakan `dialectModule: mysql2` secara eksplisit agar bundler Vercel
  *    tidak menghapus driver `mysql2` saat build serverless.
- * 3. Mengaktifkan SSL otomatis untuk host MySQL cloud (non-localhost) atau
- *    bila `DB_SSL=true`.
- * 4. Melewati perintah `CREATE DATABASE` secara aman pada MySQL cloud yang
+ * 3. Mengaktifkan SSL otomatis untuk host MySQL Cloud (TiDB Cloud, Aiven,
+ *    Railway, PlanetScale, Clever Cloud) serta mendukung sertifikat `DB_SSL_CA`
+ *    dan penanganan otomatis `ssl-mode=REQUIRED` (Aiven).
+ * 4. Melewati perintah `CREATE DATABASE` secara aman pada MySQL Cloud yang
  *    tidak mengizinkan pembuatan database via query.
  * ============================================================================
  */
@@ -26,70 +28,147 @@ require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 
 // Deteksi apakah aplikasi berjalan di environment serverless Vercel
 const isVercel = Boolean(process.env.VERCEL);
-// Ambil connection string tunggal bila tersedia (umum dipakai layanan MySQL cloud)
-const DATABASE_URL = (process.env.DATABASE_URL || process.env.MYSQL_URL || "").trim();
 
 /**
- * Mem-parse konfigurasi koneksi dari DATABASE_URL (jika ada) atau dari
- * variabel lingkungan terpisah: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD.
+ * Mem-parse konfigurasi koneksi dari connection string (`DATABASE_URL`,
+ * `MYSQL_URL`, `MYSQL_PUBLIC_URL`) atau variabel lingkungan terpisah
+ * (`DB_*` / `MYSQL*`).
  *
- * @returns {{ host: string, port: number, database: string, username: string, password: string, fromUrl: boolean }}
+ * @param {NodeJS.ProcessEnv} [env=process.env] - Sumber variabel lingkungan
+ * @returns {{ host: string, port: number, database: string, username: string, password: string, sslMode: string, fromUrl: boolean }}
  */
-function resolveDbConfig() {
-  if (DATABASE_URL) {
-    const parsed = new URL(DATABASE_URL);
+function resolveDbConfig(env = process.env) {
+  const rawUrl = String(
+    env.DATABASE_URL || env.MYSQL_URL || env.MYSQL_PUBLIC_URL || ""
+  ).trim();
+
+  if (rawUrl) {
+    const parsed = new URL(rawUrl);
+    const dbFromPath = parsed.pathname.replace(/^\//, "");
+    const sslMode = String(
+      parsed.searchParams.get("ssl-mode") ||
+        parsed.searchParams.get("sslmode") ||
+        ""
+    )
+      .trim()
+      .toUpperCase();
+
     return {
       host: parsed.hostname,
       port: Number(parsed.port) || 3306,
-      database: parsed.pathname.replace(/^\//, ""), // Hapus tanda '/' di awal nama database
+      database:
+        dbFromPath ||
+        String(env.DB_NAME || env.MYSQLDATABASE || "mental_health_unhas").trim(),
       username: decodeURIComponent(parsed.username || ""),
       password: decodeURIComponent(parsed.password || ""),
+      sslMode,
       fromUrl: true,
     };
   }
 
-  // Fallback ke konfigurasi standar lokal (XAMPP/Laragon) bila DATABASE_URL tidak diset
+  // Fallback ke variabel terpisah (kompatibel lokal XAMPP/Laragon & Railway/Cloud)
   return {
-    host: (process.env.DB_HOST || "localhost").trim(),
-    port: Number(process.env.DB_PORT) || 3306,
-    database: (process.env.DB_NAME || "mental_health_unhas").trim(),
-    username: (process.env.DB_USER || "root").trim(),
-    password: process.env.DB_PASSWORD || "",
+    host: String(env.DB_HOST || env.MYSQLHOST || "localhost").trim(),
+    port: Number(env.DB_PORT || env.MYSQLPORT) || 3306,
+    database: String(
+      env.DB_NAME || env.MYSQLDATABASE || "mental_health_unhas"
+    ).trim(),
+    username: String(env.DB_USER || env.MYSQLUSER || "root").trim(),
+    password: String(env.DB_PASSWORD ?? env.MYSQLPASSWORD ?? ""),
+    sslMode: "",
     fromUrl: false,
   };
 }
 
-const dbConfig = resolveDbConfig();
-// Cek apakah host mengarah ke komputer lokal (bukan server MySQL cloud)
-const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(
-  dbConfig.host.toLowerCase()
-);
+/**
+ * Menentukan apakah host mengarah ke komputer lokal (bukan MySQL Cloud).
+ *
+ * @param {string} host - Nama host database
+ * @returns {boolean}
+ */
+function isLocalDbHost(host) {
+  return ["localhost", "127.0.0.1", "::1"].includes(
+    String(host || "").trim().toLowerCase()
+  );
+}
 
-// Aktifkan SSL jika DB_SSL=true, atau otomatis aktif bila terhubung ke MySQL Cloud (bukan localhost)
-// Kecuali jika user secara eksplisit mematikan dengan DB_SSL=false
-const useSsl =
-  process.env.DB_SSL === "true"
-    ? true
-    : process.env.DB_SSL === "false"
-    ? false
-    : !isLocalHost;
+/**
+ * Menyusun opsi SSL untuk koneksi `mysql2` / Sequelize pada MySQL Cloud.
+ * - Mendukung sertifikat CA kustom lewat `DB_SSL_CA` (mendukung escape `\n`).
+ * - Kompatibel langsung dengan TiDB Cloud (CA publik), Aiven (`ssl-mode=REQUIRED`),
+ *   dan Railway tanpa konfigurasi tambahan yang rumit.
+ *
+ * @param {{ host: string, sslMode?: string }} cfg - Konfigurasi DB hasil resolveDbConfig
+ * @param {NodeJS.ProcessEnv} [env=process.env] - Sumber variabel lingkungan
+ * @returns {object | undefined} Objek konfigurasi SSL atau undefined jika non-SSL
+ */
+function buildSslOptions(cfg, env = process.env) {
+  const local = isLocalDbHost(cfg.host);
+  const explicitSsl = String(env.DB_SSL || "").trim().toLowerCase();
 
-// Verifikasi sertifikat SSL aktif secara default untuk koneksi MySQL Cloud
-// (hanya dinonaktifkan jika user secara eksplisit mengisi DB_SSL_REJECT_UNAUTHORIZED=false)
-const sslOptions = useSsl
-  ? {
+  let useSsl;
+  if (explicitSsl === "true") {
+    useSsl = true;
+  } else if (explicitSsl === "false" || cfg.sslMode === "DISABLED") {
+    useSsl = false;
+  } else {
+    useSsl = !local;
+  }
+
+  if (!useSsl) {
+    return undefined;
+  }
+
+  const rawCa = String(env.DB_SSL_CA || "").trim();
+  if (rawCa) {
+    return {
       minVersion: "TLSv1.2",
-      rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false",
-    }
-  : undefined;
+      ca: rawCa.replace(/\\n/g, "\n"),
+      rejectUnauthorized: true,
+    };
+  }
+
+  const explicitReject = String(env.DB_SSL_REJECT_UNAUTHORIZED || "")
+    .trim()
+    .toLowerCase();
+  if (explicitReject === "false") {
+    return { minVersion: "TLSv1.2", rejectUnauthorized: false };
+  }
+  if (explicitReject === "true") {
+    return { minVersion: "TLSv1.2", rejectUnauthorized: true };
+  }
+
+  // Aiven memakai CA sendiri dengan query `?ssl-mode=REQUIRED`; izinkan TLS terenkripsi
+  // tanpa memaksa file CA lokal apabila `DB_SSL_CA` tidak disediakan.
+  const isAivenOrRequiredOnly =
+    cfg.sslMode === "REQUIRED" ||
+    String(cfg.host || "").toLowerCase().endsWith(".aivencloud.com");
+
+  return {
+    minVersion: "TLSv1.2",
+    rejectUnauthorized: !isAivenOrRequiredOnly,
+  };
+}
+
+const dbConfig = resolveDbConfig();
+const isLocalHost = isLocalDbHost(dbConfig.host);
+const sslOptions = buildSslOptions(dbConfig);
 
 /**
  * Memastikan database MySQL sudah tersedia sebelum Sequelize terhubung.
+ * - Di Vercel: menolak secara jelas jika host masih mengarah ke `localhost`
+ *   (karena Vercel Serverless tidak bisa mengakses Laragon/XAMPP lokal).
  * - Di MySQL lokal (XAMPP/Laragon): membuat database otomatis bila belum ada.
- * - Di Vercel / MySQL Cloud: dilewati secara aman karena database sudah dibuat
+ * - Di MySQL Cloud: dilewati secara aman karena database sudah dibuat
  *   oleh penyedia cloud dan biasanya tidak memberi izin CREATE DATABASE.
  */
 async function ensureDatabaseExists() {
+  if (isVercel && isLocalHost) {
+    throw new Error(
+      "Database MySQL Cloud belum dikonfigurasi di Vercel. Tambahkan DATABASE_URL (atau DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD) pada Vercel Environment Variables lalu Redeploy."
+    );
+  }
+
   if (isVercel || !isLocalHost) {
     return;
   }
@@ -110,7 +189,10 @@ async function ensureDatabaseExists() {
     );
   } catch (error) {
     // Jika user MySQL tidak punya hak CREATE DATABASE, abaikan agar tetap bisa connect ke DB yang sudah ada
-    if (error.code !== "ER_DBACCESS_DENIED_ERROR" && error.code !== "ER_ACCESS_DENIED_ERROR") {
+    if (
+      error.code !== "ER_DBACCESS_DENIED_ERROR" &&
+      error.code !== "ER_ACCESS_DENIED_ERROR"
+    ) {
       throw error;
     }
   } finally {
@@ -148,4 +230,7 @@ const sequelize = new Sequelize(
 module.exports = {
   sequelize,
   ensureDatabaseExists,
+  resolveDbConfig,
+  buildSslOptions,
+  isLocalDbHost,
 };
