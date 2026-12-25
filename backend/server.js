@@ -326,11 +326,18 @@ app.get("/api/health", async (req, res) => {
     });
   } catch (error) {
     console.error("Health check error:", error.message);
+    const safeCode =
+      error.original?.code ||
+      error.parent?.code ||
+      error.code ||
+      error.name ||
+      "DB_INIT_ERROR";
     return res.status(503).json({
       success: false,
       message: isProduction
         ? "API aktif, namun koneksi database sedang mengalami gangguan."
         : `API aktif, namun database MySQL gagal terhubung: ${error.message}`,
+      code: safeCode,
       timestamp: new Date().toISOString(),
     });
   }
